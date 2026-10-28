@@ -1,0 +1,395 @@
+// MARK: - APIClient.swift
+// BaseURL 来自 Info.plist 的 SERVER_BASE_URL（由 xcconfig 构建设置注入）
+// 注入失败（变量未展开/格式非法）时回退本地网关，绝不崩溃
+import Foundation
+
+enum APIConfig {
+    static let rawURL: String =
+        (Bundle.main.object(forInfoDictionaryKey: "SERVER_BASE_URL") as? String)
+            .flatMap { $0.contains("$(") ? nil : $0 }   // 未展开的占位符视为无效
+        ?? "http://127.0.0.1:3333"
+
+    static let baseURL: URL = URL(string: rawURL).flatMap { $0.scheme == nil ? nil : $0 }
+        ?? URL(string: "http://127.0.0.1:3333")!
+
+    static let isLocal = ["127.0.0.1", "localhost"].contains(baseURL.host ?? "")
+}
+
+/// 登录凭证。字段对齐 looma `233e2ca` 的 user / `/v1/auth/profile`
+/// （与小程序 `authApi.profile()` 同一份档案；邮箱可空，微信账号经常没有邮箱）。
+struct AuthUser: Codable, Identifiable {
+    let id: String
+    let email: String
+    let name: String
+    let tier: String
+    let role: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, email, name, tier, role
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        email = try c.decodeIfPresent(String.self, forKey: .email) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        tier = try c.decodeIfPresent(String.self, forKey: .tier) ?? "free"
+        role = try c.decodeIfPresent(String.self, forKey: .role) ?? "user"
+    }
+}
+
+struct APIClient {
+    /// 当前登录态 token；登录后由 AuthStore 写入，所有请求自动携带。
+    ///
+    /// 这是全局单例式的：因为 token 是**整个 App 一份**的会话凭证，
+    /// 逐层传参会污染每个 View 的构造签名，得不偿失。
+    ///
+    /// `nonisolated(unsafe)` 是 Swift 6 下对「受控单写点全局状态」的显式声明：
+    /// 唯一写入方是 @MainActor 的 AuthStore（登录/登出/恢复），
+    /// 读取方只在构造 URLRequest 时取值，不存在跨线程读写竞争。
+    nonisolated(unsafe) static var authToken: String?
+
+    /// 通用错误：带服务端 error code、message，以及合规门禁要求的 scope
+    struct APIError: LocalizedError {
+        let status: Int
+        let code: String
+        let message: String
+        let requiredScope: String?
+        var errorDescription: String? { "[\(status)] \(message)" }
+        var needsConsent: Bool { status == 403 && code == "consent_required" }
+    }
+
+    private struct ErrBody: Decodable {
+        let error: String?
+        let message: String?
+        let required_scope: String?
+    }
+
+    /// 与小程序 `CONSENT_SCOPE_LABELS.jobseeker_core` 同一条授权。
+    static let jobseekerConsentScope = "jobseeker_core"
+    static let jobseekerConsentTitle = "需要授权：求职核心处理"
+    static let jobseekerConsentBody =
+        "允许为完成求职匹配而处理您的简历：上传与解析、结构化提取、与职位匹配评分，以及将匹配结果保存为报告供您本人查看。数据会按业务必要范围存储，可随时撤回。"
+    static let askConsentScope = "ask_rag"
+    static let askConsentTitle = "需要授权：AI 知识库问答"
+    static let askConsentBody = "允许将您的问题发送至 AI 知识库助手，可能结合检索片段生成回答。"
+
+    /// POST /v1/resume/upload —— multipart，字段名 `file`。
+    /// looma 接受 pdf/docx/txt，并按登录用户归档；请求必须带 Bearer。
+    func uploadResume(fileData: Data, filename: String) async throws -> String {
+        let boundary = "zervi-\(UUID().uuidString)"
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("/v1/resume/upload"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 300
+        attachAuth(&req)
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        var body = Data()
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: \(Self.mimeType(for: filename))\r\n\r\n".data(using: .utf8)!)
+        body.append(fileData)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        req.httpBody = body
+
+        return try await send(req)
+    }
+
+    private static func mimeType(for filename: String) -> String {
+        switch (filename as NSString).pathExtension.lowercased() {
+        case "pdf": return "application/pdf"
+        case "docx": return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        case "doc": return "application/msword"
+        case "md": return "text/markdown"
+        default: return "text/plain"
+        }
+    }
+
+    /// POST /v1/resume/parse —— 文本直接解析
+    func parseResume(text: String) async throws -> String {
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("/v1/resume/parse"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 300
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        attachAuth(&req)
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["text": text])
+
+        return try await send(req)
+    }
+
+    /// GET /v1/jobs/list —— 职位库
+    func listJobs() async throws -> [[String: Any]] {
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("/v1/jobs/list"))
+        req.timeoutInterval = 15
+        attachAuth(&req)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            throw apiError(code: code, data: data)
+        }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let jobs = obj["jobs"] as? [[String: Any]] else {
+            return []
+        }
+        return jobs
+    }
+
+    /// POST /v1/jobs/match —— AI 简历-岗位匹配
+    func matchJobs(resumeText: String) async throws -> [[String: Any]] {
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("/v1/jobs/match"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 300
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        attachAuth(&req)
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["resume_text": resumeText])
+
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            throw apiError(code: code, data: data)
+        }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let matches = obj["matches"] as? [[String: Any]] else {
+            return []
+        }
+        return matches
+    }
+
+    private func send(_ req: URLRequest) async throws -> String {
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+        return String(data: data, encoding: .utf8) ?? "{}"
+    }
+
+    private func apiError(code: Int, data: Data) -> APIError {
+        let body = try? JSONDecoder().decode(ErrBody.self, from: data)
+        let msg = body?.message
+            ?? (String(data: data.prefix(200), encoding: .utf8) ?? "未知错误")
+        return APIError(status: code, code: body?.error ?? "", message: msg, requiredScope: body?.required_scope)
+    }
+
+    // MARK: - 登录态
+
+    /// 给请求挂上 Bearer token（未登录时保持匿名，服务端按 Optional auth 处理）
+    private func attachAuth(_ req: inout URLRequest) {
+        if let token = APIClient.authToken, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+    }
+
+    // MARK: - 账号（本地开发账号体系 /v1/auth/*）
+
+    private func authRequest(_ path: String,
+                             method: String = "GET",
+                             body: [String: Any]? = nil) throws -> URLRequest {
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent(path))
+        req.httpMethod = method
+        req.timeoutInterval = 20
+        attachAuth(&req)
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        return req
+    }
+
+    /// looma 登录体是 `access_token`（小程序同样只认这个字段）。
+    /// 网关本地开发账号仍回 `token`，两边都收下。
+    private func decodeAuth(_ data: Data) throws -> (AuthUser, String) {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let token = (obj["access_token"] as? String) ?? (obj["token"] as? String),
+              !token.isEmpty,
+              let userDict = obj["user"] as? [String: Any],
+              let userData = try? JSONSerialization.data(withJSONObject: userDict)
+        else {
+            throw APIError(status: -1, code: "bad_auth_body", message: "登录响应格式异常", requiredScope: nil)
+        }
+        return (try JSONDecoder().decode(AuthUser.self, from: userData), token)
+    }
+
+    /// POST /v1/auth/login
+    func login(email: String, password: String) async throws -> (AuthUser, String) {
+        var req = try authRequest("/v1/auth/login", method: "POST",
+                                  body: ["email": email, "password": password])
+        req.timeoutInterval = 30
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+        return try decodeAuth(data)
+    }
+
+    /// POST /v1/auth/register —— 注册成功即返回 token
+    func register(email: String, password: String, name: String) async throws -> (AuthUser, String) {
+        var req = try authRequest("/v1/auth/register", method: "POST",
+                                  body: ["email": email, "password": password, "name": name])
+        req.timeoutInterval = 30
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+        return try decodeAuth(data)
+    }
+
+    /// GET /v1/auth/profile —— 冷启动校验，与小程序 `authApi.profile()` 同一路径。
+    func profile() async throws -> AuthUser {
+        let req = try authRequest("/v1/auth/profile")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+        return try JSONDecoder().decode(AuthUser.self, from: data)
+    }
+
+    /// GET /v1/compliance/consent/status — 看某个 scope 是否已授予。
+    /// 服务端没有这条路由（404）时视为无门禁，调用方可以继续。
+    func consentGranted(_ scope: String) async throws -> Bool {
+        let req = try authRequest("/v1/compliance/consent/status")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 404 { return true }
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let status = obj["status"] as? [String: Any] else {
+            return false
+        }
+        if let flag = status[scope] as? Bool { return flag }
+        if let flag = status[scope] as? NSNumber { return flag.boolValue }
+        return false
+    }
+
+    enum ConsentGate {
+        case proceed
+        case needLogin
+        case needConsent
+        case failed(String)
+    }
+
+    /// 敏感动作前的门禁，对齐小程序 `ensureConsent`。
+    func gateConsent(_ scope: String, isLoggedIn: Bool) async -> ConsentGate {
+        guard isLoggedIn else { return .needLogin }
+        do {
+            if try await consentGranted(scope) { return .proceed }
+            return .needConsent
+        } catch let e as APIError {
+            return .failed(e.errorDescription ?? e.message)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// 简历解析、上传、岗位匹配前的门禁。
+    func gateJobseeker(isLoggedIn: Bool) async -> ConsentGate {
+        await gateConsent(Self.jobseekerConsentScope, isLoggedIn: isLoggedIn)
+    }
+
+    /// GET /v1/game/profile — 母舰等级与任务，与小程序 gameApi.getProfile 相同。
+    func gameProfile() async throws -> [String: Any] {
+        let req = try authRequest("/v1/game/profile")
+        let raw = try await send(req)
+        guard let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return [:]
+        }
+        return obj
+    }
+
+    /// POST /v1/ask — 与小程序 askApi.ask 相同。
+    func ask(query: String, history: [[String: String]]) async throws -> [String: Any] {
+        var req = try authRequest("/v1/ask", method: "POST", body: [
+            "query": query,
+            "session_history": history,
+        ])
+        req.timeoutInterval = 120
+        let raw = try await send(req)
+        guard let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return [:]
+        }
+        return obj
+    }
+
+    /// POST /v1/compliance/consent/grant { scope } — 与小程序 `complianceApi.grant` 相同。
+    func grantConsent(_ scope: String) async throws {
+        let req = try authRequest("/v1/compliance/consent/grant", method: "POST",
+                                  body: ["scope": scope])
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+    }
+
+    // MARK: - 我的简历（Required auth）
+
+    /// GET /v1/resume/list —— 只返回当前登录用户的简历
+    func listMyResumes() async throws -> [[String: Any]] {
+        let req = try authRequest("/v1/resume/list")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let resumes = obj["resumes"] as? [[String: Any]]
+        else { return [] }
+        return resumes
+    }
+
+    func object(path: String, method: String = "GET", body: [String: Any]? = nil, timeout: TimeInterval = 20) async throws -> [String: Any] {
+        let url = URL(string: path, relativeTo: APIConfig.baseURL)?.absoluteURL
+            ?? APIConfig.baseURL.appendingPathComponent(path)
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = timeout
+        attachAuth(&req)
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let raw = try await send(req)
+        guard let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return [:]
+        }
+        return obj
+    }
+
+    func paymentPlans() async throws -> [String: Any] {
+        try await object(path: "/v1/payment/plans?region=CN")
+    }
+
+    func createFleet(name: String) async throws -> [String: Any] {
+        try await object(path: "/v1/game/fleet/create", method: "POST", body: ["name": name])
+    }
+
+    func joinFleet(code: String) async throws -> [String: Any] {
+        try await object(path: "/v1/game/fleet/join", method: "POST", body: ["invite_code": code])
+    }
+
+    func completeMission(id: String, xp: Int) async throws -> [String: Any] {
+        try await object(path: "/v1/game/mission-complete", method: "POST", body: [
+            "mission_id": id,
+            "xp_reward": xp,
+        ])
+    }
+
+    func syncPersonality(name: String, detail: String) async throws -> [String: Any] {
+        try await object(path: "/v1/game/profile-sync", method: "POST", body: [
+            "personality_type": name,
+            "personality_detail": detail,
+        ])
+    }
+
+    func fleetMatch() async throws -> [String: Any] {
+        try await object(path: "/v1/game/match", method: "POST", body: ["personalize": false])
+    }
+
+    func health() async -> String {
+        // 依次探测网关常见健康检查路径
+        let paths = ["/health", "/api/v1/health", "/"]
+        for p in paths {
+            var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent(p))
+            req.timeoutInterval = 3
+            if let (data, resp) = try? await URLSession.shared.data(for: req),
+               let http = resp as? HTTPURLResponse, http.statusCode < 500 {
+                let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
+                return "✅ \(APIConfig.baseURL)\(p) → HTTP \(http.statusCode)\n\(body)"
+            }
+        }
+        return "❌ 无法连接 \(APIConfig.baseURL)\n请确认本地后端已启动：scripts/run-backend.sh"
+    }
+}

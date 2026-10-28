@@ -1,0 +1,79 @@
+# project.yml — xcodegen 工程定义
+# 用法：brew install xcodegen && xcodegen generate
+name: Zervi
+options:
+  bundleIdPrefix: ltd.genz
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    DEVELOPMENT_TEAM: ""          # 真机调试时填入你的 Apple Developer Team ID
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+configs:
+  Debug: debug
+  Release: release
+
+# 本地 vendored 依赖：GitHub git 通道被代理挡住（git ls-remote 超时），
+# 所以改用 codeload 下载源码放进 Vendor/，由 xcodegen 以本地路径包引用，构建期不联网。
+packages:
+  ZIPFoundation:
+    path: Vendor/ZIPFoundation
+
+# 把 SERVER_BASE_URL 等接入为真正的构建设置（此前缺失导致 $(SERVER_BASE_URL) 不展开 → app 启动即崩）
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+
+targets:
+  Zervi:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        # 排除编辑器/命令行留下的临时副本（如 `.!44373!APIClient.swift`）：
+        # 它们会被 Xcode 一起编译，导致「类型重复定义」的假报错
+        excludes:
+          - "**/.!*"              # 编辑器临时副本：.!44373!APIClient.swift
+          - "**/.DS_Store"
+          - "**/*.orig"
+          - "**/*.rej"
+    dependencies:
+      # .docx 解压读 word/document.xml（PDF 用系统 PDFKit，自动链接无需声明）
+      - package: ZIPFoundation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ltd.genz.zervi
+        INFOPLIST_FILE: App/Info.plist
+        SWIFT_VERSION: "6.0"
+        # 把 xcconfig 里的 SERVER_BASE_URL 透传进 Info.plist
+        INFOPLIST_KEY_ServerBaseURL: $(SERVER_BASE_URL)
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Zervi
+        UILaunchScreen: {}
+        SERVER_BASE_URL: $(SERVER_BASE_URL)
+        # 天翼入口是公网 IP 的 HTTP。若同时打开 NSAllowsLocalNetworking，
+        # 系统会忽略 NSAllowsArbitraryLoads，明文请求被 ATS 拒绝（-1022）。
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        # 真机调试时访问 Mac 局域网 IP 需要本地网络权限
+        NSLocalNetworkUsageDescription: Zervi 需要访问本地开发服务器以调试求职 AI 功能。
+
+schemes:
+  Zervi:
+    build:
+      targets:
+        Zervi: all
+    run:
+      config: Debug
+      environmentVariables:
+        - variable: SERVER_BASE_URL
+          value: http://14.29.216.219
+          isEnabled: true
+    archive:
+      config: Release

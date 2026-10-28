@@ -1,0 +1,13 @@
+// Config.xcconfig — Zervi 基础配置
+// 修改 SERVER_BASE_URL 即可切换本地/远程后端，无需改代码
+
+PRODUCT_NAME = Zervi
+PRODUCT_BUNDLE_IDENTIFIER = ltd.genz.zervi
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+DEVELOPMENT_TEAM =
+GENERATE_INFOPLIST_FILE = YES
+
+// 天翼云 looma。公网入口是 80 端口，不依赖本机 5200。
+// ⚠️ xcconfig 中 // 是注释符，URL 的 // 必须用 $() 空展开绕过
+SERVER_BASE_URL = http:/$()/14.29.216.219
