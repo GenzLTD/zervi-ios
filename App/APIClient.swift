@@ -133,7 +133,7 @@ struct APIClient {
         return jobs
     }
 
-    /// POST /v1/jobs/match —— AI 简历-岗位匹配
+    /// POST /v1/jobs/match —— 对库内职位检索；元素含 job_id / title / score / reasons
     func matchJobs(resumeText: String) async throws -> [[String: Any]] {
         var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("/v1/jobs/match"))
         req.httpMethod = "POST"

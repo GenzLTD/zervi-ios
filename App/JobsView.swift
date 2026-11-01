@@ -103,7 +103,7 @@ struct JobsView: View {
         .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
     }
 
-    /// 匹配结果是 LLM 自由 JSON，通用键值渲染
+    /// 匹配结果来自库内职位（job_id / title / score）；其余键仍通用渲染
     private func matchCard(_ m: [String: Any]) -> some View {
         let title = (m["title"] as? String)
             ?? (m["job_title"] as? String)
