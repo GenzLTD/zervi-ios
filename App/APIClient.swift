@@ -352,6 +352,21 @@ struct APIClient {
         return resumes
     }
 
+    /// GET /v1/job-posts — 当前账号自己发布的职位。免费档 403。
+    func listMyJobPosts() async throws -> (posts: [[String: Any]], count: Int, limit: Int?) {
+        let req = try authRequest("/v1/job-posts")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return ([], 0, nil)
+        }
+        let posts = obj["job_posts"] as? [[String: Any]] ?? []
+        let count = (obj["count"] as? NSNumber)?.intValue ?? posts.count
+        let limit = (obj["limit"] as? NSNumber)?.intValue
+        return (posts, count, limit)
+    }
+
     func object(path: String, method: String = "GET", body: [String: Any]? = nil, timeout: TimeInterval = 20) async throws -> [String: Any] {
         let url = URL(string: path, relativeTo: APIConfig.baseURL)?.absoluteURL
             ?? APIConfig.baseURL.appendingPathComponent(path)
