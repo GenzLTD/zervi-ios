@@ -8,6 +8,7 @@ CURRENT_PROJECT_VERSION = 1
 DEVELOPMENT_TEAM =
 GENERATE_INFOPLIST_FILE = YES
 
-// 天翼云 looma。公网入口是 80 端口，不依赖本机 5200。
+// 与小程序 config.ts 的 PRODUCTION_ORIGIN 同一源：looma SaaS（api.genz.ltd）。
+// 本地网关：改成 http:/$()/127.0.0.1:3333，或在 scheme 里启用 SERVER_BASE_URL。
 // ⚠️ xcconfig 中 // 是注释符，URL 的 // 必须用 $() 空展开绕过
-SERVER_BASE_URL = http:/$()/14.29.216.219
+SERVER_BASE_URL = https:/$()/api.genz.ltd

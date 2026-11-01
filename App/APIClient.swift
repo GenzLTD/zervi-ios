@@ -4,13 +4,24 @@
 import Foundation
 
 enum APIConfig {
-    static let rawURL: String =
-        (Bundle.main.object(forInfoDictionaryKey: "SERVER_BASE_URL") as? String)
-            .flatMap { $0.contains("$(") ? nil : $0 }   // 未展开的占位符视为无效
-        ?? "http://127.0.0.1:3333"
+    /// 与小程序 `PRODUCTION_ORIGIN` 相同。plist 没注入、scheme 也没覆盖时用它。
+    static let productionOrigin = "https://api.genz.ltd"
+
+    static let rawURL: String = {
+        // scheme 里启用的环境变量优先，便于临时改回本机 :3333，不必改 xcconfig。
+        if let env = ProcessInfo.processInfo.environment["SERVER_BASE_URL"],
+           !env.isEmpty, !env.contains("$("), URL(string: env)?.scheme != nil {
+            return env
+        }
+        if let plist = Bundle.main.object(forInfoDictionaryKey: "SERVER_BASE_URL") as? String,
+           !plist.isEmpty, !plist.contains("$(") {
+            return plist
+        }
+        return productionOrigin
+    }()
 
     static let baseURL: URL = URL(string: rawURL).flatMap { $0.scheme == nil ? nil : $0 }
-        ?? URL(string: "http://127.0.0.1:3333")!
+        ?? URL(string: productionOrigin)!
 
     static let isLocal = ["127.0.0.1", "localhost"].contains(baseURL.host ?? "")
 }
@@ -114,6 +125,18 @@ struct APIClient {
         req.httpBody = try JSONSerialization.data(withJSONObject: ["text": text])
 
         return try await send(req)
+    }
+
+    /// GET /v1/jobs/:id —— 与小程序 careerApi.jobDetail 相同。
+    func jobDetail(id: String) async throws -> [String: Any] {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("/v1/jobs/\(encoded)"))
+        req.timeoutInterval = 20
+        attachAuth(&req)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
     }
 
     /// GET /v1/jobs/list —— 职位库
@@ -348,9 +371,13 @@ struct APIClient {
         return obj
     }
 
-    func paymentPlans() async throws -> [String: Any] {
-        try await object(path: "/v1/payment/plans?region=CN")
-    }
+    /// 展示用人民币档，与小程序 `STATIC_CN_PLANS` 同一份名字和价格。
+    /// 不请求 `/v1/payment/plans?region=CN`：api.genz.ltd 对该查询返回 403 region_not_supported。
+    static let cnDisplayPlans: [(tier: String, name: String, price: Int, features: [String], upgradable: Bool)] = [
+        ("free", "免费版", 0, ["人格测评（基础）", "基础职位匹配", "每日 3 次简历解析"], false),
+        ("supporter", "支持者版", 29, ["进阶职位匹配", "无限简历解析", "每日 100 次 AI 对话", "PlanetX 支持者徽章"], true),
+        ("pro", "专业版", 99, ["支持者全部功能", "完整职位匹配", "无限 AI 对话", "进阶数据分析", "优先客服支持"], true),
+    ]
 
     func createFleet(name: String) async throws -> [String: Any] {
         try await object(path: "/v1/game/fleet/create", method: "POST", body: ["name": name])

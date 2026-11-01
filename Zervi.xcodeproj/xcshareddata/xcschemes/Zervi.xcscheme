@@ -62,8 +62,8 @@
       <EnvironmentVariables>
          <EnvironmentVariable
             key = "SERVER_BASE_URL"
-            value = "http://14.29.216.219"
-            isEnabled = "YES">
+            value = "http://127.0.0.1:3333"
+            isEnabled = "NO">
          </EnvironmentVariable>
       </EnvironmentVariables>
    </LaunchAction>

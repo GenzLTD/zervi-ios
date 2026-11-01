@@ -1,5 +1,5 @@
 // MARK: - ProfileView.swift
-// 我的：邮箱登录外壳 + 同一套会员档位。付款弹窗是 App Store，不下单。
+// 我的：邮箱登录外壳 + 与小程序相同的静态人民币档。本版本不开放付费。
 import SwiftUI
 
 struct ProfileView: View {
@@ -27,6 +27,7 @@ struct ProfileView: View {
                     } else {
                         LoginCard()
                     }
+                    OperatorFooter()
                 }
                 .padding(.vertical, 16)
             }
@@ -163,22 +164,35 @@ private struct LoginCard: View {
 
 struct MembershipView: View {
     @EnvironmentObject private var auth: AuthStore
-    @State private var plans: [MembershipPlan] = []
-    @State private var loading = true
-    @State private var errorText = ""
-    @State private var storePlan: MembershipPlan?
+
+    private var plans: [MembershipPlan] {
+        let current = tierRank(auth.user?.tier ?? "free")
+        return APIClient.cnDisplayPlans.map { item in
+            let rank = tierRank(item.tier)
+            let isCurrent = item.tier == (auth.user?.tier ?? "free")
+            let button: String
+            if isCurrent {
+                button = "当前版本"
+            } else if rank <= current {
+                button = "已拥有更高版本"
+            } else {
+                button = "暂未开放付费"
+            }
+            return MembershipPlan(
+                tier: item.tier,
+                name: item.name,
+                priceText: item.price > 0 ? "¥\(item.price)/月" : "免费",
+                features: item.features,
+                buttonTitle: button
+            )
+        }
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("当前：\(planetxTierName(auth.user?.tier ?? "free"))")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.8))
-                if loading {
-                    ProgressView().tint(Color.planetLime)
-                }
-                if !errorText.isEmpty {
-                    Text(errorText).font(.caption).foregroundStyle(.orange)
-                }
                 ForEach(plans) { plan in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -193,17 +207,17 @@ struct MembershipView: View {
                         ForEach(plan.features, id: \.self) { feature in
                             Text("✓ \(feature)").font(.caption).foregroundStyle(.white.opacity(0.75))
                         }
-                        Button(buttonTitle(plan)) { storePlan = plan }
+                        Button(plan.buttonTitle) {}
                             .buttonStyle(.borderedProminent)
-                            .tint(plan.canBuy ? Color.planetLime : Color.white.opacity(0.2))
-                            .foregroundStyle(plan.canBuy ? Color.planetNight : Color.white.opacity(0.5))
-                            .disabled(!plan.canBuy)
+                            .tint(Color.white.opacity(0.2))
+                            .foregroundStyle(Color.white.opacity(0.5))
+                            .disabled(true)
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                 }
-                Text("付款弹窗是 App Store。套餐名单和小程序 GET /v1/payment/plans 是同一份。内购商品还没接通，这里不会扣款。")
+                Text("本版本不开放付费。名称和价格与小程序静态人民币档相同（¥0 / ¥29 / ¥99），不请求 /v1/payment/plans?region=CN。")
                     .font(.caption2).foregroundStyle(.white.opacity(0.55))
             }
             .padding()
@@ -211,53 +225,6 @@ struct MembershipView: View {
         .background(Color.planetNight)
         .navigationTitle("升级会员")
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .task { await load() }
-        .sheet(item: $storePlan) { plan in
-            VStack(alignment: .leading, spacing: 16) {
-                Text("App Store 购买").font(.title2.weight(.bold))
-                Text("\(plan.name) · \(plan.priceText)")
-                    .font(.headline).foregroundStyle(Color.planetLime)
-                Text("这一单留给 App Store 内购。商品还没在 App Store Connect 建好，确认不会向苹果发起扣款，会员档位也不会在这里改掉。")
-                    .font(.body)
-                Spacer()
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color.planetNight)
-            .foregroundStyle(.white)
-            .presentationDetents([.medium])
-        }
-    }
-
-    private func buttonTitle(_ plan: MembershipPlan) -> String {
-        if plan.tier == (auth.user?.tier ?? "free") { return "当前版本" }
-        if !plan.canBuy { return "已拥有或不可购买" }
-        return "App Store 购买"
-    }
-
-    private func load() async {
-        loading = true
-        defer { loading = false }
-        do {
-            let payload = try await APIClient().paymentPlans()
-            let raw = payload["plans"] as? [[String: Any]] ?? []
-            let current = tierRank(auth.user?.tier ?? "free")
-            plans = raw.map { item in
-                let tier = item["tier"] as? String ?? ""
-                let price = (item["price_monthly"] as? NSNumber)?.doubleValue ?? 0
-                let features = (item["features"] as? [Any])?.compactMap { $0 as? String } ?? []
-                let rank = tierRank(tier)
-                return MembershipPlan(
-                    tier: tier,
-                    name: item["name"] as? String ?? planetxTierName(tier),
-                    priceText: price > 0 ? "¥\(Int(price))/月" : "免费",
-                    features: features,
-                    canBuy: rank > current && tier != "free" && tier != "enterprise"
-                )
-            }
-        } catch {
-            errorText = error.localizedDescription
-        }
     }
 
     private func tierRank(_ tier: String) -> Int {
@@ -270,11 +237,27 @@ struct MembershipView: View {
     }
 }
 
+private struct OperatorFooter: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("深伯乐（深圳）科技有限公司")
+            Text("privacy@szbolent.com.cn")
+            Text("粤ICP备2026134984号-1")
+            Text("深圳市南山区西丽街道松坪山社区松坪街2号三星科健公司办公楼厂房C2025")
+        }
+        .font(.caption2)
+        .foregroundStyle(.white.opacity(0.45))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+    }
+}
+
 private struct MembershipPlan: Identifiable {
     let tier: String
     let name: String
     let priceText: String
     let features: [String]
-    let canBuy: Bool
+    let buttonTitle: String
     var id: String { tier }
 }
