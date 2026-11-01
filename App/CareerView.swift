@@ -134,7 +134,7 @@ struct CareerView: View {
                 .foregroundStyle(.white.opacity(0.6))
         }
         if !resumeError.isEmpty {
-            Text("简历列表加载失败：\(resumeError)")
+            Text(verbatim: "简历列表加载失败：\(resumeError)")
                 .font(.caption).foregroundStyle(.orange)
         } else if resumes.isEmpty {
             Text(auth.isLoggedIn ? "暂无入库简历。" : "登录后展示已入库简历。")

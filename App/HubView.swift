@@ -81,7 +81,7 @@ struct HubView: View {
 
     private var progress: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Lv.\(level)  ·  \(xp) XP").font(.caption).foregroundStyle(.white)
+            Text(verbatim: "Lv.\(level)  ·  \(xp) XP").font(.caption).foregroundStyle(.white)
             ProgressView(value: Double(min(xp, xpToNext)), total: Double(max(xpToNext, 1)))
                 .tint(Color.planetLime)
         }
@@ -116,7 +116,7 @@ struct HubView: View {
             Text(fleetName.isEmpty ? "完成人格测试后可以创建舰队，或用邀请码加入。" : "成员 \(teamSize)/3")
                 .font(.caption).foregroundStyle(.white.opacity(0.7))
             if !inviteCode.isEmpty {
-                Text("邀请码 \(inviteCode)").font(.body.monospaced()).foregroundStyle(Color.planetLime)
+                Text(verbatim: "邀请码 \(inviteCode)").font(.body.monospaced()).foregroundStyle(Color.planetLime)
             }
             HStack {
                 Button("创建舰队") { Task { await createFleet() } }
@@ -138,7 +138,7 @@ struct HubView: View {
                 .font(.headline).foregroundStyle(.white)
             Text(personalityTagline.isEmpty ? "完成人格测试获取你的星际身份" : personalityTagline)
                 .font(.caption).foregroundStyle(.white.opacity(0.7))
-            Text("完成任务 \(completed.count) · 舰队 \(teamSize) · 信号 \(spreadCount) · 能量 \(xp)")
+            Text(verbatim: "完成任务 \(completed.count) · 舰队 \(teamSize) · 信号 \(spreadCount) · 能量 \(xp)")
                 .font(.caption2).foregroundStyle(.white.opacity(0.6))
         }
         .padding(14)
@@ -324,7 +324,7 @@ private struct PersonalityQuizSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
-                Text("\(step + 1) / \(PlanetQuiz.questions.count)")
+                Text(verbatim: "\(step + 1) / \(PlanetQuiz.questions.count)")
                     .font(.caption).foregroundStyle(.white.opacity(0.6))
                 Text(PlanetQuiz.questions[step].prompt)
                     .font(.title3.weight(.semibold)).foregroundStyle(.white)

@@ -191,7 +191,7 @@ struct MembershipView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("当前：\(planetxTierName(auth.user?.tier ?? "free"))")
+                Text(verbatim: "当前：\(planetxTierName(auth.user?.tier ?? "free"))")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.8))
                 ForEach(plans) { plan in
                     VStack(alignment: .leading, spacing: 8) {
@@ -205,7 +205,7 @@ struct MembershipView: View {
                         }
                         Text(plan.priceText).font(.title3.weight(.semibold)).foregroundStyle(Color.planetLime)
                         ForEach(plan.features, id: \.self) { feature in
-                            Text("✓ \(feature)").font(.caption).foregroundStyle(.white.opacity(0.75))
+                            Text(verbatim: "✓ \(feature)").font(.caption).foregroundStyle(.white.opacity(0.75))
                         }
                         Button(plan.buttonTitle) {}
                             .buttonStyle(.borderedProminent)

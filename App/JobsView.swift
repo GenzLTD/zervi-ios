@@ -120,7 +120,7 @@ struct JobsView: View {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.inkBlue)
                 Spacer()
                 if let score {
-                    Text(String(format: "%.0f 分", score * (score <= 1 ? 100 : 1)))
+                    Text(verbatim: "\(Int((score * (score <= 1 ? 100 : 1)).rounded())) 分")
                         .font(.caption.weight(.bold).monospaced())
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.brandBlue.opacity(0.12), in: Capsule())
