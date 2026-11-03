@@ -18,14 +18,14 @@ struct ProfileView: View {
                                 menuRow(icon: "⭐", title: "升级会员", badge: planetxTierName(user.tier))
                             }
                             .buttonStyle(.plain)
-                            Divider().background(Color.white.opacity(0.08))
+                            Divider().background(PxToken.borderSubtle)
                             menuRow(icon: "✉️", title: "登录方式", badge: "邮箱")
                         }
-                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                        .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 14))
                         .padding(.horizontal)
                         Text("合伙人")
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(PxToken.textTertiary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20)
                         VStack(spacing: 0) {
@@ -36,7 +36,7 @@ struct ProfileView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                        .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 14))
                         .padding(.horizontal)
                         LogoutButton { auth.logout() }
                     } else {
@@ -46,7 +46,7 @@ struct ProfileView: View {
                 }
                 .padding(.vertical, 16)
             }
-            .background(Color.planetNight)
+            .background(PxToken.bgCanvas)
             .navigationTitle("我的")
             .toolbarColorScheme(.dark, for: .navigationBar)
         }
@@ -55,12 +55,12 @@ struct ProfileView: View {
     private func menuRow(icon: String, title: String, badge: String? = nil) -> some View {
         HStack {
             Text(icon)
-            Text(title).foregroundStyle(.white)
+            Text(title).foregroundStyle(PxToken.textPrimary)
             Spacer()
             if let badge {
-                Text(badge).font(.caption).foregroundStyle(Color.planetLime)
+                Text(badge).font(.caption).foregroundStyle(PxToken.signal)
             }
-            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.white.opacity(0.4))
+            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(PxToken.textTertiary)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -73,7 +73,7 @@ struct PartnerDashboardView: View {
         case loading
         case ready
         case needSupporter
-        case failed(String)
+        case failed(PxLoadFailure)
     }
 
     @State private var phase: Phase = .loading
@@ -86,12 +86,12 @@ struct PartnerDashboardView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("我发布的职位")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(PxToken.textPrimary)
                 content
             }
             .padding()
         }
-        .background(Color.planetNight)
+        .background(PxToken.bgCanvas)
         .navigationTitle("合伙人")
         .toolbarColorScheme(.dark, for: .navigationBar)
         .task { await reload() }
@@ -101,80 +101,53 @@ struct PartnerDashboardView: View {
     private var content: some View {
         switch phase {
         case .loading:
-            ProgressView().tint(Color.planetLime)
+            StateSkeleton(variant: .list, rows: 3)
         case .needSupporter:
-            Text("发布、修改和下架需要支持者版。本版本暂未开放付费。")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.7))
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 8) {
-                Text("看板").font(.headline).foregroundStyle(.white)
-                Text("开通支持者版之后，这里列出你发布的职位。候选人从某一条职位进入。")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
+            StateView(type: .notOpen, variant: .pay, size: .section)
+        case .failed(let failure):
+            StateView(failure: failure, size: .section) {
+                Task { await reload() }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-            Button("暂未开放付费") {}
-                .buttonStyle(.borderedProminent)
-                .tint(Color.white.opacity(0.2))
-                .foregroundStyle(Color.white.opacity(0.5))
-                .disabled(true)
-            NavigationLink {
-                MembershipView()
-            } label: {
-                Text("会员说明")
-                    .frame(maxWidth: .infinity)
-                    .foregroundStyle(Color.planetLime)
-            }
-        case .failed(let message):
-            Text(verbatim: message)
-                .font(.caption)
-                .foregroundStyle(.orange)
         case .ready:
             Text(verbatim: summary)
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(PxToken.textSecondary)
             if posts.isEmpty {
-                Text("还没有发布的职位。")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                StateView(
+                    type: .empty,
+                    variant: .first,
+                    size: .section,
+                    titleOverride: "这里还空着",
+                    descOverride: "还没有你发布的职位。这一版也不能发布。"
+                )
             } else {
                 ForEach(posts) { post in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: post.title)
                             .font(.headline)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(PxToken.textPrimary)
                         if !post.company.isEmpty {
                             Text(verbatim: post.company)
                                 .font(.caption)
-                                .foregroundStyle(.white.opacity(0.7))
+                                .foregroundStyle(PxToken.textSecondary)
                         }
                         if !post.statusLabel.isEmpty {
                             Text(post.statusLabel)
                                 .font(.caption2)
-                                .foregroundStyle(Color.planetLime)
+                                .foregroundStyle(PxToken.signal)
                         }
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                    .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 14))
                 }
+                StateView(type: .notOpen, variant: .module, size: .inline)
             }
-            Text("发布、修改和下架这一版先不开放。")
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.55))
         }
     }
 
     private func reload() async {
-        phase = .loading
+        if posts.isEmpty { phase = .loading }
         do {
             let result = try await api.listMyJobPosts()
             posts = result.posts.compactMap(PartnerJobPost.init(raw:))
@@ -189,8 +162,7 @@ struct PartnerDashboardView: View {
             summary = ""
             phase = .needSupporter
         } catch {
-            posts = []
-            phase = .failed(error.localizedDescription)
+            phase = .failed(.classify(error))
         }
     }
 }
@@ -224,19 +196,19 @@ private struct AccountHero: View {
             Text("🧑‍🚀").font(.largeTitle)
             VStack(alignment: .leading, spacing: 4) {
                 Text(user.name.isEmpty ? "探索者" : user.name)
-                    .font(.headline).foregroundStyle(.white)
+                    .font(.headline).foregroundStyle(PxToken.textPrimary)
                 Text(planetxTierName(user.tier))
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.planetLime.opacity(0.18), in: Capsule())
-                    .foregroundStyle(Color.planetLime)
+                    .background(PxToken.signalSubtle, in: Capsule())
+                    .foregroundStyle(PxToken.signal)
                 Text(user.email.isEmpty ? "邮箱未绑定" : user.email)
-                    .font(.caption).foregroundStyle(.white.opacity(0.7))
+                    .font(.caption).foregroundStyle(PxToken.textSecondary)
             }
             Spacer()
         }
         .padding(18)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+        .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal)
     }
 }
@@ -249,7 +221,8 @@ private struct LogoutButton: View {
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                .foregroundStyle(PxToken.statusDanger)
+                .background(PxToken.statusDangerSubtle, in: RoundedRectangle(cornerRadius: 12))
         }
         .padding(.horizontal)
     }
@@ -265,11 +238,11 @@ private struct LoginCard: View {
     var body: some View {
         VStack(spacing: 18) {
             VStack(spacing: 6) {
-                Text("PlanetX").font(.title2.weight(.bold)).foregroundStyle(Color.planetLime)
+                Text("PlanetX").font(.title2.weight(.bold)).foregroundStyle(PxToken.textPrimary)
                 Text(isRegisterMode ? "创建账号" : "邮箱登录")
-                    .font(.title3.weight(.semibold)).foregroundStyle(.white)
+                    .font(.title3.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
                 Text("这一处是 App 的登录外壳。微信小程序用微信登录，进的是同一个 looma 账号。")
-                    .font(.caption).foregroundStyle(.white.opacity(0.7))
+                    .font(.caption).foregroundStyle(PxToken.textSecondary)
                     .multilineTextAlignment(.center)
             }
             Picker("", selection: $isRegisterMode) {
@@ -287,8 +260,21 @@ private struct LoginCard: View {
                     .autocorrectionDisabled()
                 field("密码（注册时至少 8 位）", text: $password, secure: true)
             }
-            if let err = auth.errorMessage {
-                Text(err).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
+            if let failure = auth.authFailure {
+                StateView(failure: failure, size: .inline) {
+                    Task {
+                        if isRegisterMode {
+                            await auth.register(email: email, password: password, name: name)
+                        } else {
+                            await auth.login(email: email, password: password)
+                        }
+                    }
+                }
+            } else if let err = auth.errorMessage {
+                Text(err)
+                    .font(.system(size: PxType.bodySm))
+                    .foregroundStyle(PxToken.textSecondary)
+                    .multilineTextAlignment(.center)
             }
             Button {
                 Task {
@@ -300,18 +286,18 @@ private struct LoginCard: View {
                 }
             } label: {
                 HStack {
-                    if auth.isBusy { ProgressView().tint(Color.planetNight) }
+                    if auth.isBusy { ProgressView().tint(PxToken.accentOn) }
                     Text(isRegisterMode ? "注册并登录" : "邮箱登录").fontWeight(.semibold)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 13)
-                .background(Color.planetLime, in: RoundedRectangle(cornerRadius: 12))
-                .foregroundStyle(Color.planetNight)
+                .frame(height: 40)
+                .background(PxToken.accent, in: RoundedRectangle(cornerRadius: PxRadius.md))
+                .foregroundStyle(PxToken.accentOn)
             }
             .disabled(auth.isBusy)
         }
         .padding(20)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+        .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal)
     }
 
@@ -323,83 +309,29 @@ private struct LoginCard: View {
         .font(.subheadline)
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-        .foregroundStyle(.white)
+        .background(PxToken.borderSubtle, in: RoundedRectangle(cornerRadius: 10))
+        .foregroundStyle(PxToken.textPrimary)
     }
 }
 
 struct MembershipView: View {
     @EnvironmentObject private var auth: AuthStore
-
-    private var plans: [MembershipPlan] {
-        let current = tierRank(auth.user?.tier ?? "free")
-        return APIClient.cnDisplayPlans.map { item in
-            let rank = tierRank(item.tier)
-            let isCurrent = item.tier == (auth.user?.tier ?? "free")
-            let button: String
-            if isCurrent {
-                button = "当前版本"
-            } else if rank <= current {
-                button = "已拥有更高版本"
-            } else {
-                button = "暂未开放付费"
-            }
-            return MembershipPlan(
-                tier: item.tier,
-                name: item.name,
-                priceText: item.price > 0 ? "¥\(item.price)/月" : "免费",
-                features: item.features,
-                buttonTitle: button
-            )
-        }
-    }
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(verbatim: "当前：\(planetxTierName(auth.user?.tier ?? "free"))")
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.8))
-                ForEach(plans) { plan in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(plan.name).font(.headline).foregroundStyle(.white)
-                            if plan.tier == (auth.user?.tier ?? "free") {
-                                Text("当前").font(.caption2).foregroundStyle(Color.planetNight)
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Color.planetLime, in: Capsule())
-                            }
-                        }
-                        Text(plan.priceText).font(.title3.weight(.semibold)).foregroundStyle(Color.planetLime)
-                        ForEach(plan.features, id: \.self) { feature in
-                            Text(verbatim: "✓ \(feature)").font(.caption).foregroundStyle(.white.opacity(0.75))
-                        }
-                        Button(plan.buttonTitle) {}
-                            .buttonStyle(.borderedProminent)
-                            .tint(Color.white.opacity(0.2))
-                            .foregroundStyle(Color.white.opacity(0.5))
-                            .disabled(true)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                    .font(.subheadline).foregroundStyle(PxToken.textSecondary)
+                StateView(type: .notOpen, variant: .pay, size: .page) {
+                    dismiss()
                 }
-                Text("本版本不开放付费。名称和价格与小程序静态人民币档相同（¥0 / ¥29 / ¥99），不请求 /v1/payment/plans?region=CN。")
-                    .font(.caption2).foregroundStyle(.white.opacity(0.55))
             }
             .padding()
         }
-        .background(Color.planetNight)
+        .background(PxToken.bgCanvas)
         .navigationTitle("升级会员")
         .toolbarColorScheme(.dark, for: .navigationBar)
-    }
-
-    private func tierRank(_ tier: String) -> Int {
-        switch tier {
-        case "supporter": return 1
-        case "pro": return 2
-        case "enterprise": return 3
-        default: return 0
-        }
     }
 }
 
@@ -412,18 +344,10 @@ private struct OperatorFooter: View {
             Text("深圳市南山区西丽街道松坪山社区松坪街2号三星科健公司办公楼厂房C2025")
         }
         .font(.caption2)
-        .foregroundStyle(.white.opacity(0.45))
+        .foregroundStyle(PxToken.textTertiary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
         .padding(.top, 8)
     }
 }
 
-private struct MembershipPlan: Identifiable {
-    let tier: String
-    let name: String
-    let priceText: String
-    let features: [String]
-    let buttonTitle: String
-    var id: String { tier }
-}

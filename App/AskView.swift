@@ -23,7 +23,7 @@ struct AskView: View {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             Text(line)
                                 .font(.callout)
-                                .foregroundStyle(index % 2 == 0 ? Color.white : Color(red: 0.78, green: 1, blue: 0.31))
+                                .foregroundStyle(index % 2 == 0 ? PxToken.textPrimary : PxToken.accent)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -37,7 +37,7 @@ struct AskView: View {
                 }
                 .padding()
             }
-            .background(Color(red: 0.04, green: 0.04, blue: 0.10))
+            .background(PxToken.bgCanvas)
             .navigationTitle("问答")
             .toolbarColorScheme(.dark, for: .navigationBar)
             .alert("请先登录", isPresented: $needLogin) {
@@ -66,8 +66,8 @@ struct AskView: View {
             case .needConsent:
                 draft = text
                 needConsent = true
-            case .failed(let message):
-                lines.append(message)
+            case .failed(let error):
+                lines.append(error.localizedDescription)
             }
         }
     }

@@ -267,8 +267,8 @@ struct ResumeView: View {
             case .needConsent:
                 pending = action
                 needConsent = true
-            case .failed(let message):
-                errorText = message
+            case .failed(let error):
+                errorText = error.localizedDescription
             }
         }
     }

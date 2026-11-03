@@ -8,7 +8,9 @@ final class AuthStore: ObservableObject {
     @Published var user: AuthUser?
     @Published private(set) var token: String?
     @Published var isBusy = false
+    /// 本地输入校验。服务端和网络失败走 authFailure，不把状态码写进这句话。
     @Published var errorMessage: String?
+    @Published var authFailure: PxLoadFailure?
     /// 登录后的一次性提示（如「已注册并登录」）
     @Published var notice: String?
 
@@ -31,10 +33,11 @@ final class AuthStore: ObservableObject {
         let api = APIClient()
         do {
             user = try await api.profile()
+            authFailure = nil
         } catch let e as APIClient.APIError where e.status == 401 {
             logout()
         } catch {
-            errorMessage = error.localizedDescription
+            authFailure = .classify(error)
         }
     }
 
@@ -43,42 +46,43 @@ final class AuthStore: ObservableObject {
     func login(email: String, password: String) async {
         guard !email.isEmpty, !password.isEmpty else {
             errorMessage = "请输入邮箱和密码"
+            authFailure = nil
             return
         }
         isBusy = true
         errorMessage = nil
+        authFailure = nil
         defer { isBusy = false }
         do {
             let (u, t) = try await APIClient().login(email: email, password: password)
             apply(user: u, token: t)
             notice = nil
-        } catch let e as APIClient.APIError {
-            errorMessage = e.errorDescription ?? e.message
         } catch {
-            errorMessage = error.localizedDescription
+            authFailure = .classify(error)
         }
     }
 
     func register(email: String, password: String, name: String) async {
         guard email.contains("@") else {
             errorMessage = "邮箱格式不正确"
+            authFailure = nil
             return
         }
         guard password.count >= 8 else {
             errorMessage = "密码至少 8 位"
+            authFailure = nil
             return
         }
         isBusy = true
         errorMessage = nil
+        authFailure = nil
         defer { isBusy = false }
         do {
             let (u, t) = try await APIClient().register(email: email, password: password, name: name)
             apply(user: u, token: t)
             notice = "账号已创建，已自动登录"
-        } catch let e as APIClient.APIError {
-            errorMessage = e.errorDescription ?? e.message
         } catch {
-            errorMessage = error.localizedDescription
+            authFailure = .classify(error)
         }
     }
 
@@ -88,6 +92,8 @@ final class AuthStore: ObservableObject {
         token = nil
         user = nil
         notice = nil
+        errorMessage = nil
+        authFailure = nil
     }
 
     private func apply(user u: AuthUser, token t: String) {

@@ -8,13 +8,13 @@ struct CareerView: View {
     @State private var mode = 0
     @State private var text = ""
     @State private var result = ""
-    @State private var errorText = ""
+    @State private var submitFailure: PxLoadFailure?
     @State private var busy = false
     @State private var jobs: [[String: Any]] = []
+    @State private var jobsPhase: LoadPhase = .loading
     @State private var resumes: [ResumeRow] = []
-    @State private var resumeError = ""
-    @State private var closedNotice = ""
-    @State private var showClosedNotice = false
+    @State private var resumesPhase: LoadPhase = .idle
+    @State private var showModuleClosed = false
     @State private var needLogin = false
     @State private var needConsent = false
     private let api = APIClient()
@@ -34,27 +34,29 @@ struct CareerView: View {
                         .frame(minHeight: 140)
                         .scrollContentBackground(.hidden)
                         .padding(8)
-                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-                        .foregroundStyle(.white)
-                    Button(busy ? "处理中" : (mode == 0 ? "解析简历" : "匹配岗位")) { submit() }
+                        .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundStyle(PxToken.textPrimary)
+                    Button(mode == 0 ? "解析简历" : "匹配岗位") { submit() }
                         .buttonStyle(.borderedProminent)
-                        .tint(Color.planetLime)
-                        .foregroundStyle(Color.planetNight)
+                        .tint(PxToken.accent)
+                        .foregroundStyle(PxToken.accentOn)
                         .disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    if !errorText.isEmpty {
-                        Text(errorText).font(.caption).foregroundStyle(.orange)
+                    if busy {
+                        StateSkeleton(variant: .card)
+                    }
+                    if let submitFailure {
+                        StateView(failure: submitFailure, size: .section) { submit() }
                     }
                     if !result.isEmpty {
                         Text(result)
                             .font(.caption.monospaced())
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(PxToken.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     resumeSection
-                    Text("职位库").font(.headline).foregroundStyle(.white)
-                    if jobs.isEmpty {
-                        Text("职位库暂时是空的").font(.caption).foregroundStyle(.white.opacity(0.6))
-                    } else {
+                    Text("职位库").font(.headline).foregroundStyle(PxToken.textPrimary)
+                    jobsBody
+                    if jobsPhase == .ready || !jobs.isEmpty {
                         ForEach(Array(jobs.prefix(20).enumerated()), id: \.offset) { _, job in
                             let title = job["title"] as? String ?? "未命名职位"
                             let jobID = (job["id"] as? String) ?? (job["job_id"] as? String) ?? ""
@@ -63,20 +65,20 @@ struct CareerView: View {
                             let card = HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(title)
-                                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                        .font(.subheadline.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
                                     if !meta.isEmpty {
-                                        Text(meta).font(.caption).foregroundStyle(.white.opacity(0.65))
+                                        Text(meta).font(.caption).foregroundStyle(PxToken.textSecondary)
                                     }
                                 }
                                 Spacer()
                                 if !jobID.isEmpty {
                                     Image(systemName: "chevron.right")
-                                        .font(.caption2).foregroundStyle(.white.opacity(0.4))
+                                        .font(.caption2).foregroundStyle(PxToken.textTertiary)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                            .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 12))
                             if jobID.isEmpty {
                                 card
                             } else {
@@ -92,7 +94,7 @@ struct CareerView: View {
                 }
                 .padding()
             }
-            .background(Color.planetNight)
+            .background(PxToken.bgCanvas)
             .navigationTitle("求职")
             .toolbarColorScheme(.dark, for: .navigationBar)
             .task {
@@ -101,9 +103,6 @@ struct CareerView: View {
             }
             .onChange(of: auth.isLoggedIn) { _, _ in
                 Task { await loadResumes() }
-            }
-            .alert(closedNotice, isPresented: $showClosedNotice) {
-                Button("好", role: .cancel) {}
             }
             .alert("请先登录", isPresented: $needLogin) {
                 Button("好", role: .cancel) {}
@@ -120,30 +119,72 @@ struct CareerView: View {
     }
 
     @ViewBuilder
-    private var resumeSection: some View {
-        Text("我的简历").font(.headline).foregroundStyle(.white)
-        if resumeGapPagesEnabled {
-            EmptyView()
-        } else {
-            HStack(spacing: 8) {
-                closedChip("模板", notice: "本版本暂未开放简历模板")
-                closedChip("屏蔽企业", notice: "本版本暂未开放屏蔽企业")
+    private var jobsBody: some View {
+        switch jobsPhase {
+        case .loading where jobs.isEmpty:
+            StateSkeleton(variant: .list, rows: 4)
+        case .failed(let failure) where jobs.isEmpty:
+            StateView(failure: failure, size: .section) {
+                Task { await loadJobs() }
             }
-            Text("简历详情 / 模板 / 屏蔽企业本版本暂未开放（后端端点待补）。")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.6))
+        case .ready where jobs.isEmpty:
+            StateView(
+                type: .empty,
+                variant: .first,
+                size: .section,
+                titleOverride: "职位库还空着",
+                descOverride: "还没有可浏览的职位。"
+            )
+        case .failed(let failure):
+            StateView(failure: failure, size: .inline) {
+                Task { await loadJobs() }
+            }
+        default:
+            EmptyView()
         }
-        if !resumeError.isEmpty {
-            Text(verbatim: "简历列表加载失败：\(resumeError)")
-                .font(.caption).foregroundStyle(.orange)
-        } else if resumes.isEmpty {
-            Text(auth.isLoggedIn ? "暂无入库简历。" : "登录后展示已入库简历。")
-                .font(.caption).foregroundStyle(.white.opacity(0.6))
-        } else {
+    }
+
+    @ViewBuilder
+    private var resumeSection: some View {
+        Text("我的简历").font(.headline).foregroundStyle(PxToken.textPrimary)
+        if !resumeGapPagesEnabled {
+            HStack(spacing: 8) {
+                closedChip("模板")
+                closedChip("屏蔽企业")
+            }
+            if showModuleClosed {
+                StateView(type: .notOpen, variant: .module, size: .section) {
+                    showModuleClosed = false
+                }
+            }
+        }
+        switch resumesPhase {
+        case .idle, .loading where resumes.isEmpty && !auth.isLoggedIn:
+            StateView(type: .noPermission, variant: .unauth, size: .section)
+        case .loading where resumes.isEmpty:
+            StateSkeleton(variant: .list, rows: 3)
+        case .failed(let failure) where resumes.isEmpty:
+            StateView(failure: failure, size: .section) {
+                Task { await loadResumes() }
+            }
+        case .ready where resumes.isEmpty:
+            StateView(
+                type: .empty,
+                variant: .first,
+                size: .section,
+                titleOverride: "这里还没有简历",
+                descOverride: "在上方解析一份，列表里就会出现。"
+            )
+        default:
+            if case .failed(let failure) = resumesPhase {
+                StateView(failure: failure, size: .inline) {
+                    Task { await loadResumes() }
+                }
+            }
             ForEach(resumes) { resume in
                 Button {
                     guard resumeGapPagesEnabled else {
-                        presentClosed("本版本暂未开放简历详情")
+                        showModuleClosed = true
                         return
                     }
                 } label: {
@@ -151,61 +192,62 @@ struct CareerView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 8) {
                                 Text(resume.title)
-                                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
                                 if resume.parsed {
                                     Text("已解析")
                                         .font(.caption2.weight(.semibold))
                                         .padding(.horizontal, 6).padding(.vertical, 2)
-                                        .background(Color.planetLime.opacity(0.18), in: Capsule())
-                                        .foregroundStyle(Color.planetLime)
+                                        .background(PxToken.signalSubtle, in: Capsule())
+                                        .foregroundStyle(PxToken.signal)
                                 }
                             }
                             if !resume.dateLabel.isEmpty {
                                 Text(resume.dateLabel)
-                                    .font(.caption).foregroundStyle(.white.opacity(0.65))
+                                    .font(.caption).foregroundStyle(PxToken.textSecondary)
                             }
                         }
                         Spacer()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                    .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
             }
         }
     }
 
-    private func closedChip(_ title: String, notice: String) -> some View {
-        Button(title) { presentClosed(notice) }
+    private func closedChip(_ title: String) -> some View {
+        Button(title) { showModuleClosed = true }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(Color.white.opacity(0.08), in: Capsule())
-            .foregroundStyle(.white.opacity(0.85))
-    }
-
-    private func presentClosed(_ notice: String) {
-        closedNotice = notice
-        showClosedNotice = true
+            .background(PxToken.bgElevated, in: Capsule())
+            .foregroundStyle(PxToken.textSecondary)
     }
 
     private func loadJobs() async {
-        jobs = (try? await api.listJobs()) ?? []
+        if jobs.isEmpty { jobsPhase = .loading }
+        do {
+            jobs = try await api.listJobs()
+            jobsPhase = .ready
+        } catch {
+            jobsPhase = .failed(.classify(error))
+        }
     }
 
     private func loadResumes() async {
         guard auth.isLoggedIn else {
             resumes = []
-            resumeError = ""
+            resumesPhase = .idle
             return
         }
+        if resumes.isEmpty { resumesPhase = .loading }
         do {
             resumes = try await api.listMyResumes().compactMap(ResumeRow.init(raw:))
-            resumeError = ""
+            resumesPhase = .ready
         } catch {
-            resumes = []
-            resumeError = error.localizedDescription
+            resumesPhase = .failed(.classify(error))
         }
     }
 
@@ -220,8 +262,8 @@ struct CareerView: View {
                 needLogin = true
             case .needConsent:
                 needConsent = true
-            case .failed(let message):
-                errorText = message
+            case .failed(let error):
+                submitFailure = .classify(error)
             }
         }
     }
@@ -232,13 +274,13 @@ struct CareerView: View {
             try await api.grantConsent(APIClient.jobseekerConsentScope)
             await run(body)
         } catch {
-            errorText = error.localizedDescription
+            submitFailure = .classify(error)
         }
     }
 
     private func run(_ body: String) async {
         busy = true
-        errorText = ""
+        submitFailure = nil
         result = ""
         defer { busy = false }
         do {
@@ -250,9 +292,16 @@ struct CareerView: View {
                 result = String(data: data, encoding: .utf8) ?? ""
             }
         } catch {
-            errorText = error.localizedDescription
+            submitFailure = .classify(error)
         }
     }
+}
+
+private enum LoadPhase: Equatable {
+    case idle
+    case loading
+    case ready
+    case failed(PxLoadFailure)
 }
 
 private struct ResumeRow: Identifiable {
@@ -285,36 +334,51 @@ struct JobDetailView: View {
     let fallbackTitle: String
     @State private var job: [String: Any] = [:]
     @State private var loading = true
-    @State private var errorText = ""
+    @State private var failure: PxLoadFailure?
     private let api = APIClient()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if loading {
-                    ProgressView().tint(Color.planetLime)
-                }
-                if !errorText.isEmpty {
-                    Text(errorText).font(.caption).foregroundStyle(.orange)
-                }
-                Text((job["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle)
-                    .font(.title3.weight(.bold)).foregroundStyle(.white)
-                let meta = [job["company"] as? String, job["location"] as? String, salary]
-                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-                if !meta.isEmpty {
-                    Text(meta).font(.subheadline).foregroundStyle(.white.opacity(0.7))
-                }
-                if !jdText.isEmpty {
-                    Text(jdText)
-                        .font(.body)
-                        .foregroundStyle(.white.opacity(0.88))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                if loading && job.isEmpty {
+                    StateSkeleton(variant: .detail, rows: 5)
+                } else if let failure, job.isEmpty {
+                    StateView(failure: failure, size: .page) {
+                        Task { await load() }
+                    }
+                } else {
+                    if let failure {
+                        StateView(failure: failure, size: .inline) {
+                            Task { await load() }
+                        }
+                    }
+                    Text((job["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle)
+                        .font(.title3.weight(.bold)).foregroundStyle(PxToken.textPrimary)
+                    let meta = [job["company"] as? String, job["location"] as? String, salary]
+                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !meta.isEmpty {
+                        Text(meta).font(.subheadline).foregroundStyle(PxToken.textSecondary)
+                    }
+                    if jdText.isEmpty {
+                        StateView(
+                            type: .empty,
+                            variant: .first,
+                            size: .inline,
+                            titleOverride: "还没有职位说明",
+                            descOverride: "这条职位暂时没有正文。"
+                        )
+                    } else {
+                        Text(jdText)
+                            .font(.body)
+                            .foregroundStyle(PxToken.textPrimary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Color.planetNight)
+        .background(PxToken.bgCanvas)
         .navigationTitle("职位详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -335,7 +399,7 @@ struct JobDetailView: View {
     }
 
     private func load() async {
-        loading = true
+        if job.isEmpty { loading = true }
         defer { loading = false }
         do {
             var payload = try await api.jobDetail(id: jobID)
@@ -343,9 +407,9 @@ struct JobDetailView: View {
                 payload = nested
             }
             job = payload
-            errorText = ""
+            failure = nil
         } catch {
-            errorText = error.localizedDescription
+            failure = .classify(error)
         }
     }
 }

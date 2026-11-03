@@ -81,6 +81,10 @@ struct APIClient {
     static let jobseekerConsentTitle = "需要授权：求职核心处理"
     static let jobseekerConsentBody =
         "允许为完成求职匹配而处理您的简历：上传与解析、结构化提取、与职位匹配评分，以及将匹配结果保存为报告供您本人查看。数据会按业务必要范围存储，可随时撤回。"
+    /// 与 Web SaaS `ensureConsent("credit_query")` 同一条授权。
+    static let creditConsentScope = "credit_query"
+    static let creditConsentTitle = "需要授权：企业风险查询"
+    static let creditConsentBody = "允许基于企业名称查询工商与风险信息（优先企查查；不可用时可能降级为 AI 参考评估），用于岗位旁的企业风险参考，非正式个人征信报告。"
     static let askConsentScope = "ask_rag"
     static let askConsentTitle = "需要授权：AI 知识库问答"
     static let askConsentBody = "允许将您的问题发送至 AI 知识库助手，可能结合检索片段生成回答。"
@@ -282,7 +286,7 @@ struct APIClient {
         case proceed
         case needLogin
         case needConsent
-        case failed(String)
+        case failed(Error)
     }
 
     /// 敏感动作前的门禁，对齐小程序 `ensureConsent`。
@@ -291,10 +295,8 @@ struct APIClient {
         do {
             if try await consentGranted(scope) { return .proceed }
             return .needConsent
-        } catch let e as APIError {
-            return .failed(e.errorDescription ?? e.message)
         } catch {
-            return .failed(error.localizedDescription)
+            return .failed(error)
         }
     }
 
@@ -321,6 +323,18 @@ struct APIClient {
             "session_history": history,
         ])
         req.timeoutInterval = 120
+        let raw = try await send(req)
+        guard let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return [:]
+        }
+        return obj
+    }
+
+    /// POST /v1/credit/check-company — 与 Web SaaS `creditApi.checkCompany` 相同。
+    func checkCompany(_ name: String) async throws -> [String: Any] {
+        let req = try authRequest("/v1/credit/check-company", method: "POST",
+                                  body: ["company_name": name])
         let raw = try await send(req)
         guard let data = raw.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

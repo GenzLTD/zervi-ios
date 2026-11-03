@@ -5,7 +5,7 @@ import SwiftUI
 struct ZerviApp: App {
     /// 全 App 共用的登录态（token 从钥匙串恢复，冷启动用 /v1/auth/profile 校验）
     @StateObject private var auth = AuthStore()
-    /// 记住上次停留的 Tab（默认工作台）
+    /// 记住上次停留的 Tab（默认母舰）
     @State private var selectedTab = 0
 
     var body: some Scene {
@@ -24,8 +24,11 @@ struct ZerviApp: App {
                     .tabItem { Label("我的", systemImage: "person.crop.circle") }
                     .tag(3)
             }
-            .tint(.brandBlue)
+            .tint(PxToken.accent)
             .environmentObject(auth)
+            .onReceive(NotificationCenter.default.publisher(for: .pxOpenLogin)) { _ in
+                selectedTab = 3
+            }
         }
     }
 }

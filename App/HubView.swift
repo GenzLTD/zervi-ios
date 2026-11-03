@@ -18,6 +18,10 @@ struct HubView: View {
     @State private var fleetName = ""
     @State private var inviteCode = ""
     @State private var notice = ""
+    @State private var profileLoading = false
+    @State private var profileReady = false
+    @State private var profileFailure: PxLoadFailure?
+    @State private var actionFailure: PxLoadFailure?
     @State private var showQuiz = false
     @State private var showJoin = false
     @State private var joinCode = ""
@@ -43,16 +47,35 @@ struct HubView: View {
                         Text("档案").tag(2)
                     }
                     .pickerStyle(.segmented)
-                    if !notice.isEmpty {
-                        Text(notice).font(.caption).foregroundStyle(.orange)
+                    if let actionFailure {
+                        StateView(failure: actionFailure, size: .inline) {
+                            self.actionFailure = nil
+                            Task { await load() }
+                        }
                     }
-                    if section == 0 { missionList }
-                    if section == 1 { fleetPanel }
-                    if section == 2 { archivePanel }
+                    if !notice.isEmpty {
+                        Text(notice).font(.caption).foregroundStyle(PxToken.textSecondary)
+                    }
+                    if profileLoading && !profileReady {
+                        StateSkeleton(variant: .list, rows: 4)
+                    } else if let profileFailure, !profileReady {
+                        StateView(failure: profileFailure, size: .section) {
+                            Task { await load() }
+                        }
+                    } else {
+                        if let profileFailure {
+                            StateView(failure: profileFailure, size: .inline) {
+                                Task { await load() }
+                            }
+                        }
+                        if section == 0 { missionList }
+                        if section == 1 { fleetPanel }
+                        if section == 2 { archivePanel }
+                    }
                 }
                 .padding()
             }
-            .background(Color.planetNight)
+            .background(PxToken.bgCanvas)
             .navigationTitle("母舰")
             .toolbarColorScheme(.dark, for: .navigationBar)
             .task { await load() }
@@ -73,17 +96,17 @@ struct HubView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("PlanetX").font(.title2.weight(.bold)).foregroundStyle(Color.planetLime)
-            Text(displayName).font(.headline).foregroundStyle(.white)
-            Text(identityLabel).font(.caption).foregroundStyle(.white.opacity(0.7))
+            Text("PlanetX").font(.title2.weight(.bold)).foregroundStyle(PxToken.textPrimary)
+            Text(displayName).font(.headline).foregroundStyle(PxToken.textPrimary)
+            Text(identityLabel).font(.caption).foregroundStyle(PxToken.textSecondary)
         }
     }
 
     private var progress: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: "Lv.\(level)  ·  \(xp) XP").font(.caption).foregroundStyle(.white)
+            Text(verbatim: "Lv.\(level)  ·  \(xp) XP").font(.caption).foregroundStyle(PxToken.textPrimary)
             ProgressView(value: Double(min(xp, xpToNext)), total: Double(max(xpToNext, 1)))
-                .tint(Color.planetLime)
+                .tint(PxToken.signal)
         }
     }
 
@@ -94,14 +117,14 @@ struct HubView: View {
                     HStack(alignment: .top, spacing: 12) {
                         Text(mission.icon).font(.title2)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(mission.name).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                            Text(mission.reward).font(.caption).foregroundStyle(.white.opacity(0.65))
+                            Text(mission.name).font(.subheadline.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
+                            Text(mission.reward).font(.caption).foregroundStyle(PxToken.textSecondary)
                         }
                         Spacer()
-                        Text(status(mission)).font(.caption2).foregroundStyle(Color.planetLime)
+                        Text(status(mission)).font(.caption2).foregroundStyle(PxToken.signal)
                     }
                     .padding(14)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                    .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
                 .disabled(busy)
@@ -110,40 +133,60 @@ struct HubView: View {
     }
 
     private var fleetPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(fleetName.isEmpty ? "尚未组建舰队" : fleetName)
-                .font(.headline).foregroundStyle(.white)
-            Text(fleetName.isEmpty ? "完成人格测试后可以创建舰队，或用邀请码加入。" : "成员 \(teamSize)/3")
-                .font(.caption).foregroundStyle(.white.opacity(0.7))
-            if !inviteCode.isEmpty {
-                Text(verbatim: "邀请码 \(inviteCode)").font(.body.monospaced()).foregroundStyle(Color.planetLime)
+        Group {
+            if auth.isLoggedIn {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(fleetName.isEmpty ? "尚未组建舰队" : fleetName)
+                        .font(.headline).foregroundStyle(PxToken.textPrimary)
+                    Text(fleetName.isEmpty ? "完成人格测试后可以创建舰队，或用邀请码加入。" : "成员 \(teamSize)/3")
+                        .font(.caption).foregroundStyle(PxToken.textSecondary)
+                    if profileLoading && inviteCode.isEmpty {
+                        StateSkeleton(variant: .field)
+                    } else if !inviteCode.isEmpty {
+                        Text(verbatim: "邀请码 \(inviteCode)").font(.body.monospaced()).foregroundStyle(PxToken.signal)
+                    }
+                    HStack {
+                        Button("创建舰队") { Task { await createFleet() } }
+                        Button("加入舰队") { showJoin = true }
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(PxToken.accent)
+                    .disabled(busy)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 14))
+            } else {
+                StateView(type: .noPermission, variant: .unauth, size: .section)
             }
-            HStack {
-                Button("创建舰队") { Task { await createFleet() } }
-                Button("加入舰队") { showJoin = true }
-            }
-            .buttonStyle(.bordered)
-            .tint(Color.planetLime)
-            .disabled(busy || !auth.isLoggedIn)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var archivePanel: some View {
+        Group {
+            if auth.isLoggedIn && personalityName.isEmpty && profileReady {
+                StateView(type: .empty, variant: .first, size: .section) {
+                    showQuiz = true
+                }
+            } else {
+                archiveCard
+            }
+        }
+    }
+
+    private var archiveCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(personalityEmoji.isEmpty ? "🌌" : personalityEmoji).font(.largeTitle)
             Text(personalityName.isEmpty ? "未测试" : personalityName)
-                .font(.headline).foregroundStyle(.white)
+                .font(.headline).foregroundStyle(PxToken.textPrimary)
             Text(personalityTagline.isEmpty ? "完成人格测试获取你的星际身份" : personalityTagline)
-                .font(.caption).foregroundStyle(.white.opacity(0.7))
+                .font(.caption).foregroundStyle(PxToken.textSecondary)
             Text(verbatim: "完成任务 \(completed.count) · 舰队 \(teamSize) · 信号 \(spreadCount) · 能量 \(xp)")
-                .font(.caption2).foregroundStyle(.white.opacity(0.6))
+                .font(.caption2).foregroundStyle(PxToken.textTertiary)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+        .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var displayName: String {
@@ -171,8 +214,12 @@ struct HubView: View {
             level = 1; xp = 0; xpToNext = 100; identity = ""
             personalityName = ""; personalityEmoji = ""; personalityTagline = ""
             completed = []; teamSize = 0; spreadCount = 0; fleetName = ""; inviteCode = ""
+            profileLoading = false
+            profileReady = false
+            profileFailure = nil
             return
         }
+        if !profileReady { profileLoading = true }
         do {
             let profile = try await api.gameProfile()
             level = int(profile["level"]) ?? 1
@@ -196,14 +243,21 @@ struct HubView: View {
             } else {
                 fleetName = ""; inviteCode = ""
             }
+            profileFailure = nil
+            profileReady = true
         } catch {
-            notice = error.localizedDescription
+            profileFailure = .classify(error)
         }
+        profileLoading = false
     }
 
     private func tap(_ mission: (id: String, icon: String, name: String, reward: String, xp: Int, requires: String)) async {
         notice = ""
-        guard auth.isLoggedIn else { notice = "请先到「我的」登录"; return }
+        actionFailure = nil
+        guard auth.isLoggedIn else {
+            NotificationCenter.default.post(name: .pxOpenLogin, object: nil)
+            return
+        }
         if completed.contains(mission.id) { notice = "已完成"; return }
         if !mission.requires.isEmpty && !completed.contains(mission.requires) {
             notice = "需先完成前置任务"
@@ -240,7 +294,7 @@ struct HubView: View {
             notice = "你被认证为「\(personality.name)」"
             section = 2
         } catch {
-            notice = error.localizedDescription
+            actionFailure = .classify(error)
         }
     }
 
@@ -255,7 +309,7 @@ struct HubView: View {
             notice = "舰队创建成功"
             await load()
         } catch {
-            notice = error.localizedDescription
+            actionFailure = .classify(error)
         }
     }
 
@@ -269,7 +323,7 @@ struct HubView: View {
             notice = "已加入舰队"
             await load()
         } catch {
-            notice = error.localizedDescription
+            actionFailure = .classify(error)
         }
     }
 
@@ -286,7 +340,7 @@ struct HubView: View {
             completed.insert("match")
             notice = "匹配到 \(partner)"
         } catch {
-            notice = error.localizedDescription
+            actionFailure = .classify(error)
         }
     }
 
@@ -301,7 +355,7 @@ struct HubView: View {
             completed.insert("share")
             notice = "信号文案已复制"
         } catch {
-            notice = error.localizedDescription
+            actionFailure = .classify(error)
         }
     }
 
@@ -325,20 +379,20 @@ private struct PersonalityQuizSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(verbatim: "\(step + 1) / \(PlanetQuiz.questions.count)")
-                    .font(.caption).foregroundStyle(.white.opacity(0.6))
+                    .font(.caption).foregroundStyle(PxToken.textTertiary)
                 Text(PlanetQuiz.questions[step].prompt)
-                    .font(.title3.weight(.semibold)).foregroundStyle(.white)
+                    .font(.title3.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
                 ForEach(PlanetQuiz.questions[step].options, id: \.text) { option in
                     Button(option.text) { choose(option.trait) }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
-                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                        .foregroundStyle(.white)
+                        .background(PxToken.bgElevated, in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundStyle(PxToken.textPrimary)
                 }
                 Spacer()
             }
             .padding()
-            .background(Color.planetNight)
+            .background(PxToken.bgCanvas)
             .navigationTitle("星际人格测试")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

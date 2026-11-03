@@ -1,5 +1,6 @@
 // MARK: - Theme.swift
-// 配色取自 talent-ai.com.cn 实测色板
+// 母舰色走 PxToken（tokens.v1.json，hybrid-A / dark / planetx）。
+// navy / brand / ice 仍只给未进 Tab 的工作台和简历工坊。
 import SwiftUI
 
 extension Color {
@@ -16,9 +17,9 @@ extension Color {
     static let bodyGray = Color(red: 0x46/255, green: 0x50/255, blue: 0x66/255)
     /// 靛蓝点缀
     static let indigoSoft = Color(red: 0xa5/255, green: 0xb4/255, blue: 0xfc/255)
-    /// PlanetX 母舰夜色与荧光绿，和小程序 hub 同一套。
-    static let planetNight = Color(red: 0.04, green: 0.04, blue: 0.10)
-    static let planetLime = Color(red: 0.78, green: 1, blue: 0.31)
+    /// 旧名。新代码用 PxToken.bgCanvas / PxToken.signal。
+    static let planetNight = PxToken.bgCanvas
+    static let planetLime = PxToken.signal
 }
 
 func planetxTierName(_ tier: String) -> String {
