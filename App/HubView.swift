@@ -23,6 +23,7 @@ struct HubView: View {
     @State private var profileFailure: PxLoadFailure?
     @State private var actionFailure: PxLoadFailure?
     @State private var showQuiz = false
+    @State private var pendingPersonality: PlanetPersonality?
     @State private var showJoin = false
     @State private var joinCode = ""
     @State private var busy = false
@@ -80,10 +81,14 @@ struct HubView: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .task { await load() }
             .onChange(of: auth.isLoggedIn) { _, _ in Task { await load() } }
-            .sheet(isPresented: $showQuiz) {
+            .sheet(isPresented: $showQuiz, onDismiss: {
+                let personality = pendingPersonality
+                pendingPersonality = nil
+                guard let personality else { return }
+                Task { await finishPersonality(personality) }
+            }) {
                 PersonalityQuizSheet { personality in
-                    showQuiz = false
-                    Task { await finishPersonality(personality) }
+                    pendingPersonality = personality
                 }
             }
             .alert("加入舰队", isPresented: $showJoin) {
@@ -347,7 +352,7 @@ struct HubView: View {
         guard !personalityName.isEmpty else { notice = "请先完成人格测试"; return }
         busy = true
         defer { busy = false }
-        UIPasteboard.general.string = "我的星际人格是「\(personalityName)」。来 PlanetX 测测你的。"
+        UIPasteboard.general.string = PlanetQuiz.shareText(name: personalityName, tagline: personalityTagline)
         do {
             let result = try await api.completeMission(id: "share", xp: xp)
             apply(result)
@@ -373,38 +378,105 @@ private struct PersonalityQuizSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var step = 0
     @State private var counts: [String: Int] = [:]
+    @State private var result: PlanetPersonality?
+    @State private var didFinish = false
+    @State private var copied = false
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(verbatim: "\(step + 1) / \(PlanetQuiz.questions.count)")
-                    .font(.caption).foregroundStyle(PxToken.textTertiary)
-                Text(PlanetQuiz.questions[step].prompt)
-                    .font(.title3.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
-                ForEach(PlanetQuiz.questions[step].options, id: \.text) { option in
-                    Button(option.text) { choose(option.trait) }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .background(PxToken.bgElevated, in: RoundedRectangle(cornerRadius: 12))
-                        .foregroundStyle(PxToken.textPrimary)
+            Group {
+                if let result {
+                    resultBody(result)
+                } else {
+                    questionBody
                 }
-                Spacer()
             }
-            .padding()
             .background(PxToken.bgCanvas)
-            .navigationTitle("星际人格测试")
+            .navigationTitle(result == nil ? "星际人格测试" : "星际人格")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(result == nil ? "关闭" : "完成") { dismiss() }
                 }
             }
         }
     }
 
+    private var questionBody: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(verbatim: "\(step + 1) / \(PlanetQuiz.questions.count)")
+                .font(.caption).foregroundStyle(PxToken.textTertiary)
+            Text(PlanetQuiz.questions[step].prompt)
+                .font(.title3.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
+            ForEach(PlanetQuiz.questions[step].options, id: \.text) { option in
+                Button(option.text) { choose(option.trait) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(PxToken.bgElevated, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(PxToken.textPrimary)
+            }
+            Spacer()
+        }
+        .padding()
+    }
+
+    private func resultBody(_ personality: PlanetPersonality) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Text(personality.emoji).font(.system(size: 56))
+                Text(personality.name)
+                    .font(.title.weight(.bold)).foregroundStyle(PxToken.textPrimary)
+                Text(personality.tagline)
+                    .font(.body).foregroundStyle(PxToken.textSecondary)
+                    .multilineTextAlignment(.center)
+                ViewThatFits(in: .horizontal) {
+                    traitRow(personality.traits, axis: .horizontal)
+                    traitRow(personality.traits, axis: .vertical)
+                }
+                Text(personality.desc)
+                    .font(.body).foregroundStyle(PxToken.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(copied ? "已复制分享文案" : "复制分享文案") {
+                    UIPasteboard.general.string = PlanetQuiz.shareText(
+                        name: personality.name, tagline: personality.tagline)
+                    copied = true
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(PxToken.signal)
+                .foregroundStyle(PxToken.signalOn)
+                Button("完成") { dismiss() }
+                    .foregroundStyle(PxToken.textSecondary)
+            }
+            .padding()
+        }
+    }
+
+    private func traitRow(_ traits: [String], axis: Axis) -> some View {
+        let row = ForEach(traits, id: \.self) { trait in
+            Text(trait)
+                .font(.caption)
+                .foregroundStyle(PxToken.signal)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(PxToken.signalSubtle, in: Capsule())
+        }
+        return Group {
+            if axis == .horizontal {
+                HStack(spacing: 8) { row }
+            } else {
+                VStack(spacing: 8) { row }
+            }
+        }
+    }
+
     private func choose(_ trait: String) {
+        guard result == nil else { return }
         counts[trait, default: 0] += 1
         if step + 1 >= PlanetQuiz.questions.count {
-            onFinish(PlanetQuiz.compute(counts))
+            let personality = PlanetQuiz.compute(counts)
+            result = personality
+            guard !didFinish else { return }
+            didFinish = true
+            onFinish(personality)
         } else {
             step += 1
         }
@@ -415,6 +487,8 @@ struct PlanetPersonality {
     let name: String
     let emoji: String
     let tagline: String
+    let desc: String
+    let traits: [String]
 }
 
 private enum PlanetQuiz {
@@ -472,6 +546,11 @@ private enum PlanetQuiz {
         ]),
     ]
 
+    /// 与鸿蒙 personalityBank.buildShareText 同一句、同一 emoji。
+    static func shareText(name: String, tagline: String) -> String {
+        "🪐 我的星际人格是「\(name)」！\n\"\(tagline)\"\n\n👉 测测你的是什么星球身份？"
+    }
+
     /// 后端 `personality_type` 存的是显示名，不是 creative_social 这种键。
     static func find(name: String) -> PlanetPersonality? {
         personalities.values.first { $0.name == name }
@@ -486,12 +565,30 @@ private enum PlanetQuiz {
     }
 
     private static let personalities: [String: PlanetPersonality] = [
-        "creative_social": PlanetPersonality(name: "星云艺术家", emoji: "🎨", tagline: "创造力 + 感染力 = 你的超能力"),
-        "creative_thinker": PlanetPersonality(name: "黑洞程序员", emoji: "💻", tagline: "思维深度穿透事件视界"),
-        "social_action": PlanetPersonality(name: "超新星领航员", emoji: "⭐", tagline: "你的能量可以点亮整个星系"),
-        "social_supporter": PlanetPersonality(name: "双星星系守护者", emoji: "🌓", tagline: "你的存在就是别人的安全感"),
-        "growth_balance": PlanetPersonality(name: "脉冲星修行者", emoji: "✨", tagline: "持续进化，但从不透支自己"),
-        "wanderer_balance": PlanetPersonality(name: "暗物质漫游者", emoji: "🌌", tagline: "你的自由就是你的引力"),
+        "creative_social": PlanetPersonality(
+            name: "星云艺术家", emoji: "🎨", tagline: "创造力 + 感染力 = 你的超能力",
+            desc: "你天生会讲故事。在团队里你是灵感的源头，你的想法总能点燃别人的热情。适合创意、内容、品牌向的工作。",
+            traits: ["创造力爆表", "社交引力", "直觉驱动"]),
+        "creative_thinker": PlanetPersonality(
+            name: "黑洞程序员", emoji: "💻", tagline: "思维深度穿透事件视界",
+            desc: "你对世界的理解超越表面。安静、深邃、逻辑严密。适合技术、研发、数据分析向的工作。",
+            traits: ["深度思考", "逻辑严谨", "独立作战"]),
+        "social_action": PlanetPersonality(
+            name: "超新星领航员", emoji: "⭐", tagline: "你的能量可以点亮整个星系",
+            desc: "你是人群中的太阳。行动力+社交力让你成为天然的Leader。适合管理、销售、创业向的工作。",
+            traits: ["天然领袖", "行动力MAX", "感染力强"]),
+        "social_supporter": PlanetPersonality(
+            name: "双星星系守护者", emoji: "🌓", tagline: "你的存在就是别人的安全感",
+            desc: "你是团队的粘合剂。善解人意、温暖可靠。适合HR、客服、教育、心理咨询向的工作。",
+            traits: ["共情力强", "可靠后盾", "温暖磁场"]),
+        "growth_balance": PlanetPersonality(
+            name: "脉冲星修行者", emoji: "✨", tagline: "持续进化，但从不透支自己",
+            desc: "你追求成长但不盲从。节奏感是你最强的武器。适合需要持续深耕的专业领域。",
+            traits: ["长期主义", "自我节奏", "持续进化"]),
+        "wanderer_balance": PlanetPersonality(
+            name: "暗物质漫游者", emoji: "🌌", tagline: "你的自由就是你的引力",
+            desc: "你不急着定义自己。在探索中你会找到属于自己的独特轨道。适合自由职业、跨界领域。",
+            traits: ["自由灵魂", "跨界思维", "不被定义"]),
     ]
 
     private static let fallbacks: [String: PlanetPersonality] = [
