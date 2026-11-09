@@ -227,12 +227,11 @@ struct HubView: View {
             xpToNext = int(profile["xp_to_next"]) ?? 100
             identity = profile["identity"] as? String ?? ""
             personalityName = profile["personality_type"] as? String ?? ""
-            if let detail = profile["personality_detail"] as? String,
-               let data = detail.data(using: .utf8),
-               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                personalityEmoji = obj["emoji"] as? String ?? ""
-                personalityTagline = obj["tagline"] as? String ?? ""
-                if personalityName.isEmpty { personalityName = obj["name"] as? String ?? "" }
+            // 按显示名查本地表。鸿蒙把 personality_detail 存成「标语 | 描述」，
+            // iOS 旧档案存的是 JSON，两边格式不同，不能靠反解认人。
+            if let known = PlanetQuiz.find(name: personalityName) {
+                personalityEmoji = known.emoji
+                personalityTagline = known.tagline
             }
             completed = Set((profile["missions_completed"] as? [Any])?.compactMap { $0 as? String } ?? [])
             teamSize = int(profile["team_size"]) ?? 0
@@ -472,6 +471,11 @@ private enum PlanetQuiz {
             Option(text: "找到志同道合的人一起对抗", trait: "social"),
         ]),
     ]
+
+    /// 后端 `personality_type` 存的是显示名，不是 creative_social 这种键。
+    static func find(name: String) -> PlanetPersonality? {
+        personalities.values.first { $0.name == name }
+    }
 
     static func compute(_ counts: [String: Int]) -> PlanetPersonality {
         let top = counts.sorted { $0.value > $1.value }.prefix(2).map(\.key)
