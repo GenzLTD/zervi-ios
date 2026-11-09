@@ -190,9 +190,18 @@ struct APIClient {
 
     private func apiError(code: Int, data: Data) -> APIError {
         let body = try? JSONDecoder().decode(ErrBody.self, from: data)
-        let msg = body?.message
-            ?? (String(data: data.prefix(200), encoding: .utf8) ?? "未知错误")
+        let msg = body?.message ?? Self.plainError(code: code, data: data)
         return APIError(status: code, code: body?.error ?? "", message: msg, requiredScope: body?.required_scope)
+    }
+
+    /// nginx 超时回的是 HTML。不要把网页源码贴进对话。
+    private static func plainError(code: Int, data: Data) -> String {
+        let text = String(data: data.prefix(200), encoding: .utf8) ?? ""
+        let head = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if code == 504 || code == 502 || head.hasPrefix("<") || head.contains("<html") {
+            return "服务暂时没有回应，请稍后再试"
+        }
+        return text.isEmpty ? "未知错误" : text
     }
 
     // MARK: - 登录态
