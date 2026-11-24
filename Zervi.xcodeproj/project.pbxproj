@@ -19,6 +19,7 @@
 		CE052EF557AB2BF12071ADA1 /* DocumentExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC9BEB3302B58AD60E35BA1D /* DocumentExtractor.swift */; };
 		CF15B20A74BB075F8BED63AF /* ZerviApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CAE66FF44A4A9D6206B471A /* ZerviApp.swift */; };
 		A11B0001HUBVIEW0000000002 /* HubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001HUBVIEW0000000001 /* HubView.swift */; };
+		A11B0001NARRVW0000000002 /* NarrativeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001NARRVW0000000001 /* NarrativeViews.swift */; };
 		A11B0001ASKVIEW0000000002 /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001ASKVIEW0000000001 /* AskView.swift */; };
 		A11B0001CAREERVW0000000002 /* CareerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001CAREERVW0000000001 /* CareerView.swift */; };
 		A11B0001TOKENS000000000002 /* Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001TOKENS000000000001 /* Tokens.swift */; };
@@ -33,6 +34,7 @@
 		1564A79A055B105DD9096865 /* JobsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobsView.swift; sourceTree = "<group>"; };
 		1CAE66FF44A4A9D6206B471A /* ZerviApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZerviApp.swift; sourceTree = "<group>"; };
 		A11B0001HUBVIEW0000000001 /* HubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubView.swift; sourceTree = "<group>"; };
+		A11B0001NARRVW0000000001 /* NarrativeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrativeViews.swift; sourceTree = "<group>"; };
 		A11B0001ASKVIEW0000000001 /* AskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskView.swift; sourceTree = "<group>"; };
 		A11B0001CAREERVW0000000001 /* CareerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareerView.swift; sourceTree = "<group>"; };
 		A11B0001TOKENS000000000001 /* Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tokens.swift; sourceTree = "<group>"; };
@@ -78,6 +80,7 @@
 				50FFA6F75B9C3BD330EA5210 /* Theme.swift */,
 				63FA5C66911B5BB74C64D01E /* WorkbenchView.swift */,
 				A11B0001HUBVIEW0000000001 /* HubView.swift */,
+				A11B0001NARRVW0000000001 /* NarrativeViews.swift */,
 				A11B0001ASKVIEW0000000001 /* AskView.swift */,
 				A11B0001CAREERVW0000000001 /* CareerView.swift */,
 				A11B0001TOKENS000000000001 /* Tokens.swift */,
@@ -195,6 +198,7 @@
 				33724703A409BB2F24101E72 /* Theme.swift in Sources */,
 				DBEEF183E6267BAB1D9888B7 /* WorkbenchView.swift in Sources */,
 				A11B0001HUBVIEW0000000002 /* HubView.swift in Sources */,
+				A11B0001NARRVW0000000002 /* NarrativeViews.swift in Sources */,
 				A11B0001ASKVIEW0000000002 /* AskView.swift in Sources */,
 				A11B0001CAREERVW0000000002 /* CareerView.swift in Sources */,
 				A11B0001TOKENS000000000002 /* Tokens.swift in Sources */,

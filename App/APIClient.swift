@@ -4,8 +4,8 @@
 import Foundation
 
 enum APIConfig {
-    /// 与小程序 `PRODUCTION_ORIGIN` 相同。plist 没注入、scheme 也没覆盖时用它。
-    static let productionOrigin = "https://api.genz.ltd"
+    /// 与小程序 `PRODUCTION_ORIGIN`、鸿蒙 `CLOUD_BASE` 相同。plist 没注入、scheme 也没覆盖时用它。
+    static let productionOrigin = "https://api.szbolent.com"
 
     static let rawURL: String = {
         // scheme 里启用的环境变量优先，便于临时改回本机 :3333，不必改 xcconfig。
@@ -441,6 +441,74 @@ struct APIClient {
 
     func fleetMatch() async throws -> [String: Any] {
         try await object(path: "/v1/game/match", method: "POST", body: ["personalize": false])
+    }
+
+    /// POST /v1/narrative/start — 与小程序 narrativeApi.start 相同。
+    func narrativeStart(domain: String) async throws -> String {
+        let obj = try await object(path: "/v1/narrative/start", method: "POST", body: ["domain": domain], timeout: 60)
+        return obj["session_id"] as? String ?? ""
+    }
+
+    func narrativeEvent(sessionId: String, type: String, domain: String, choice: String?) async throws {
+        var body: [String: Any] = [
+            "session_id": sessionId,
+            "event_type": type,
+            "domain": domain,
+        ]
+        if let choice { body["choice"] = choice }
+        _ = try await object(path: "/v1/narrative/event", method: "POST", body: body)
+    }
+
+    func narrativeEnd(sessionId: String, durationSeconds: Int) async throws {
+        _ = try await object(path: "/v1/narrative/end", method: "POST", body: [
+            "session_id": sessionId,
+            "completed": true,
+            "duration_seconds": durationSeconds,
+        ])
+    }
+
+    /// POST /v1/narrative/engine/act1/init
+    func act1Init(sessionId: String, domain: String) async throws -> [String: Any] {
+        try await object(path: "/v1/narrative/engine/act1/init", method: "POST", body: [
+            "session_id": sessionId,
+            "domain": domain,
+        ], timeout: 60)
+    }
+
+    /// POST /v1/narrative/engine/act1/advance
+    func act1Advance(sessionId: String) async throws -> [String: Any] {
+        try await object(path: "/v1/narrative/engine/act1/advance", method: "POST", body: [
+            "session_id": sessionId,
+        ], timeout: 60)
+    }
+
+    /// POST /v1/narrative/engine/act1/choice
+    func act1Choice(sessionId: String, index: Int) async throws -> [String: Any] {
+        try await object(path: "/v1/narrative/engine/act1/choice", method: "POST", body: [
+            "session_id": sessionId,
+            "choice_index": index,
+        ], timeout: 60)
+    }
+
+    /// GET /v1/referral/my-codes。没有码时 POST /v1/referral/create。
+    func referralCampaignCode() async throws -> String {
+        let mine = try await object(path: "/v1/referral/my-codes")
+        let codes = mine["codes"] as? [[String: Any]] ?? []
+        if let code = codes.first?["code"] as? String, !code.isEmpty { return code }
+        let created = try await object(path: "/v1/referral/create", method: "POST", body: ["purpose": "referral"])
+        return created["code"] as? String ?? ""
+    }
+
+    /// GET /v1/timeline/events
+    func timelineEvents(limit: Int = 50) async throws -> [[String: Any]] {
+        let obj = try await object(path: "/v1/timeline/events?limit=\(limit)")
+        return obj["items"] as? [[String: Any]] ?? obj["events"] as? [[String: Any]] ?? []
+    }
+
+    /// GET /v1/trust/attestations
+    func trustAttestations() async throws -> [[String: Any]] {
+        let obj = try await object(path: "/v1/trust/attestations")
+        return obj["attestations"] as? [[String: Any]] ?? []
     }
 
     func health() async -> String {

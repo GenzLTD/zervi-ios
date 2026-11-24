@@ -42,6 +42,7 @@ struct HubView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     progress
+                    hubEntries
                     Picker("母舰", selection: $section) {
                         Text("任务").tag(0)
                         Text("舰队").tag(1)
@@ -113,6 +114,52 @@ struct HubView: View {
             ProgressView(value: Double(min(xp, xpToNext)), total: Double(max(xpToNext, 1)))
                 .tint(PxToken.signal)
         }
+    }
+
+    private var hubEntries: some View {
+        VStack(spacing: 10) {
+            NavigationLink {
+                DomainGateView()
+            } label: {
+                hubEntry("🚪", "六域之门", "Navigator 带你穿过六域叙事，找寻你的 T 空间")
+            }
+            NavigationLink {
+                ProfileArchiveView()
+            } label: {
+                hubEntry("🪪", "星际档案", "你的成长，第一观众是你自己")
+            }
+            NavigationLink {
+                TrustArchiveView()
+            } label: {
+                hubEntry("🕸", "裂变网络", "你的树，每条边可核验")
+            }
+            Button { section = 1 } label: {
+                hubEntry("🚀", "我的舰队", "创建或加入舰队，结识星际伙伴")
+            }
+            .buttonStyle(.plain)
+            Button {
+                if let match = missions.first(where: { $0.id == "match" }) {
+                    Task { await tap(match) }
+                }
+            } label: {
+                hubEntry("💫", "星域匹配", "按人格互补，1:1 匹配你的星际搭档")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func hubEntry(_ icon: String, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: 12) {
+            Text(icon).font(.title2)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
+                Text(detail).font(.caption).foregroundStyle(PxToken.textSecondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(PxToken.textSecondary)
+        }
+        .padding(14)
+        .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var missionList: some View {
