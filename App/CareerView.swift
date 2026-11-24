@@ -30,6 +30,25 @@ struct CareerView: View {
                         Text("匹配").tag(1)
                     }
                     .pickerStyle(.segmented)
+                    NavigationLink {
+                        JdMatchView(prefill: mode == 1 ? text : "")
+                    } label: {
+                        HStack {
+                            Text("对标此岗")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(PxToken.textPrimary)
+                            Spacer()
+                            Text("粘贴 JD，对照一份简历")
+                                .font(.caption2)
+                                .foregroundStyle(PxToken.textSecondary)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(PxToken.textTertiary)
+                        }
+                        .padding(12)
+                        .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
                     TextEditor(text: $text)
                         .frame(minHeight: 140)
                         .scrollContentBackground(.hidden)

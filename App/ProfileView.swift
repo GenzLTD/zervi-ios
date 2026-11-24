@@ -42,6 +42,23 @@ struct ProfileView: View {
                     } else {
                         LoginCard()
                     }
+                    VStack(spacing: 0) {
+                        NavigationLink {
+                            LegalView()
+                        } label: {
+                            menuRow(icon: "🛡️", title: "隐私与协议")
+                        }
+                        .buttonStyle(.plain)
+                        Divider().background(PxToken.borderSubtle)
+                        NavigationLink {
+                            SettingsView()
+                        } label: {
+                            menuRow(icon: "⚙️", title: "设置")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal)
                     OperatorFooter()
                 }
                 .padding(.vertical, 16)

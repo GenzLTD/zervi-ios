@@ -7,8 +7,8 @@ enum APIConfig {
     /// 与小程序 `PRODUCTION_ORIGIN`、鸿蒙 `CLOUD_BASE` 相同。plist 没注入、scheme 也没覆盖时用它。
     static let productionOrigin = "https://api.szbolent.com"
 
+    /// 编译进包的地址。scheme 环境变量优先，其次 plist，最后生产源。
     static let rawURL: String = {
-        // scheme 里启用的环境变量优先，便于临时改回本机 :3333，不必改 xcconfig。
         if let env = ProcessInfo.processInfo.environment["SERVER_BASE_URL"],
            !env.isEmpty, !env.contains("$("), URL(string: env)?.scheme != nil {
             return env
@@ -20,10 +20,35 @@ enum APIConfig {
         return productionOrigin
     }()
 
-    static let baseURL: URL = URL(string: rawURL).flatMap { $0.scheme == nil ? nil : $0 }
-        ?? URL(string: productionOrigin)!
+    /// 与鸿蒙 `local_gateway_origin` 同一含义。设置页写入后，下一请求即用这个地址。
+    static let gatewayOverrideKey = "local_gateway_origin"
 
-    static let isLocal = ["127.0.0.1", "localhost"].contains(baseURL.host ?? "")
+    static var gatewayOverride: String? {
+        get {
+            let value = UserDefaults.standard.string(forKey: gatewayOverrideKey) ?? ""
+            return value.isEmpty ? nil : value
+        }
+        set {
+            let value = newValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if value.isEmpty {
+                UserDefaults.standard.removeObject(forKey: gatewayOverrideKey)
+            } else {
+                UserDefaults.standard.set(value, forKey: gatewayOverrideKey)
+            }
+        }
+    }
+
+    static var baseURL: URL {
+        if let override = gatewayOverride, let url = URL(string: override), url.scheme != nil, url.host != nil {
+            return url
+        }
+        return URL(string: rawURL).flatMap { $0.scheme == nil ? nil : $0 }
+            ?? URL(string: productionOrigin)!
+    }
+
+    static var isLocal: Bool {
+        ["127.0.0.1", "localhost"].contains(baseURL.host ?? "")
+    }
 }
 
 /// 登录凭证。字段对齐 looma `233e2ca` 的 user / `/v1/auth/profile`
@@ -352,6 +377,26 @@ struct APIClient {
         return obj
     }
 
+    /// GET /v1/compliance/consent/status
+    func consentStatus() async throws -> [String: Bool] {
+        let obj = try await object(path: "/v1/compliance/consent/status")
+        let status = obj["status"] as? [String: Any] ?? [:]
+        var map: [String: Bool] = [:]
+        for (key, value) in status {
+            if let flag = value as? Bool {
+                map[key] = flag
+            } else if let number = value as? NSNumber {
+                map[key] = number.boolValue
+            }
+        }
+        return map
+    }
+
+    /// POST /v1/compliance/consent/revoke { scope }
+    func revokeConsent(_ scope: String) async throws {
+        _ = try await object(path: "/v1/compliance/consent/revoke", method: "POST", body: ["scope": scope])
+    }
+
     /// POST /v1/compliance/consent/grant { scope } — 与小程序 `complianceApi.grant` 相同。
     func grantConsent(_ scope: String) async throws {
         let req = try authRequest("/v1/compliance/consent/grant", method: "POST",
@@ -432,6 +477,10 @@ struct APIClient {
         ])
     }
 
+    func syncIdentity(_ identity: String) async throws -> [String: Any] {
+        try await object(path: "/v1/game/profile-sync", method: "POST", body: ["identity": identity])
+    }
+
     func syncPersonality(name: String, detail: String) async throws -> [String: Any] {
         try await object(path: "/v1/game/profile-sync", method: "POST", body: [
             "personality_type": name,
@@ -500,9 +549,47 @@ struct APIClient {
     }
 
     /// GET /v1/timeline/events
-    func timelineEvents(limit: Int = 50) async throws -> [[String: Any]] {
-        let obj = try await object(path: "/v1/timeline/events?limit=\(limit)")
+    func timelineEvents(limit: Int = 50, kind: String? = nil) async throws -> [[String: Any]] {
+        var path = "/v1/timeline/events?limit=\(limit)"
+        if let kind, !kind.isEmpty {
+            path += "&kind=\(kind.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? kind)"
+        }
+        let obj = try await object(path: path)
         return obj["items"] as? [[String: Any]] ?? obj["events"] as? [[String: Any]] ?? []
+    }
+
+    /// POST /v1/timeline/events
+    func createTimelineEvent(kind: String, title: String, summary: String, payload: [String: Any]) async throws {
+        _ = try await object(path: "/v1/timeline/events", method: "POST", body: [
+            "event_kind": kind,
+            "title": title,
+            "summary": summary,
+            "payload": payload,
+        ])
+    }
+
+    /// POST /v1/jobs/parse
+    func parseJobDescription(_ text: String) async throws -> [String: Any] {
+        let obj = try await object(path: "/v1/jobs/parse", method: "POST", body: ["text": text], timeout: 60)
+        return obj["parsed"] as? [String: Any] ?? obj
+    }
+
+    /// POST /v1/jobs/jd-match
+    func jdMatch(jdText: String, resumeId: String) async throws -> [String: Any] {
+        try await object(path: "/v1/jobs/jd-match", method: "POST", body: [
+            "jd_text": jdText,
+            "resume_id": resumeId,
+        ], timeout: 90)
+    }
+
+    /// POST /v1/jobs/jd-deep-match
+    func jdDeepMatch(matchId: String, company: String, city: String, district: String) async throws -> [String: Any] {
+        try await object(path: "/v1/jobs/jd-deep-match", method: "POST", body: [
+            "match_id": matchId,
+            "company_name": company,
+            "resident_city": city,
+            "resident_district": district,
+        ], timeout: 90)
     }
 
     /// GET /v1/trust/attestations

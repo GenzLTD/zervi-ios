@@ -287,8 +287,16 @@ struct NarrativeDomainView: View {
 
 struct ProfileArchiveView: View {
     @State private var rows: [(id: String, title: String, summary: String, when: String)] = []
+    @State private var manifesto = ""
+    @State private var valueTags: Set<String> = []
+    @State private var interestTags: Set<String> = []
+    @State private var recordKind = "project_record"
+    @State private var recordTitle = ""
+    @State private var recordSummary = ""
     @State private var loading = true
+    @State private var saving = false
     @State private var failure: String?
+    @State private var notice = ""
 
     private let api = APIClient()
     private let kindLabel = [
@@ -300,31 +308,94 @@ struct ProfileArchiveView: View {
     ]
 
     var body: some View {
-        Group {
-            if loading {
-                ProgressView("读取成长记录")
-            } else if let failure {
-                Text(failure).foregroundStyle(PxToken.textSecondary)
-            } else if rows.isEmpty {
-                Text("还没有成长记录。").foregroundStyle(PxToken.textSecondary)
-            } else {
-                List(rows, id: \.id) { row in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(row.title).font(.headline)
-                        if !row.summary.isEmpty {
-                            Text(row.summary).font(.caption).foregroundStyle(PxToken.textSecondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("个人宣言")
+                    .font(.headline)
+                    .foregroundStyle(PxToken.textPrimary)
+                TextEditor(text: $manifesto)
+                    .frame(minHeight: 90)
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(PxToken.textPrimary)
+                tagBlock("价值观", TagLibrary.values, selected: $valueTags)
+                tagBlock("兴趣", TagLibrary.interests, selected: $interestTags)
+                Button(saving ? "保存中…" : "保存这一版的我") { Task { await saveSnapshot() } }
+                    .buttonStyle(.borderedProminent)
+                    .tint(PxToken.accent)
+                    .disabled(saving)
+                Text("记一笔")
+                    .font(.headline)
+                    .foregroundStyle(PxToken.textPrimary)
+                Picker("类型", selection: $recordKind) {
+                    Text("项目经历").tag("project_record")
+                    Text("本周记录").tag("check_in")
+                    Text("职业决策").tag("career_decision")
+                }
+                TextField("标题", text: $recordTitle)
+                    .textFieldStyle(.roundedBorder)
+                TextField("摘要", text: $recordSummary)
+                    .textFieldStyle(.roundedBorder)
+                Button("记入档案") { Task { await saveRecord() } }
+                    .buttonStyle(.bordered)
+                    .tint(PxToken.accent)
+                    .disabled(saving)
+                Text("成长记录")
+                    .font(.headline)
+                    .foregroundStyle(PxToken.textPrimary)
+                if loading {
+                    ProgressView("读取成长记录")
+                } else if let failure {
+                    Text(failure).foregroundStyle(PxToken.textSecondary)
+                } else if rows.isEmpty {
+                    Text("还没有成长记录。").foregroundStyle(PxToken.textSecondary)
+                } else {
+                    ForEach(rows, id: \.id) { row in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(row.title).font(.subheadline.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
+                            if !row.summary.isEmpty {
+                                Text(row.summary).font(.caption).foregroundStyle(PxToken.textSecondary)
+                            }
+                            if !row.when.isEmpty {
+                                Text(row.when).font(.caption2).foregroundStyle(PxToken.textSecondary)
+                            }
                         }
-                        if !row.when.isEmpty {
-                            Text(row.when).font(.caption2).foregroundStyle(PxToken.textSecondary)
-                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 12))
                     }
                 }
+                if !notice.isEmpty {
+                    Text(notice).font(.caption).foregroundStyle(PxToken.signal)
+                }
             }
+            .padding()
         }
         .background(PxToken.bgCanvas)
         .navigationTitle("星际档案")
         .toolbarColorScheme(.dark, for: .navigationBar)
         .task { await load() }
+    }
+
+    private func tagBlock(_ title: String, _ tags: [PortraitTag], selected: Binding<Set<String>>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], alignment: .leading, spacing: 8) {
+                ForEach(tags) { tag in
+                    let on = selected.wrappedValue.contains(tag.id)
+                    Button(tag.label) {
+                        if on { selected.wrappedValue.remove(tag.id) }
+                        else { selected.wrappedValue.insert(tag.id) }
+                    }
+                    .font(.caption)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(on ? PxToken.accent : PxToken.bgInset, in: Capsule())
+                    .foregroundStyle(on ? PxToken.accentOn : PxToken.textSecondary)
+                }
+            }
+        }
     }
 
     private func load() async {
@@ -339,11 +410,78 @@ struct ProfileArchiveView: View {
                 let id = event["id"] as? String ?? "\(offset)"
                 return (id, title, summary, when)
             }
+            if let snap = try await api.timelineEvents(limit: 1, kind: "identity_snapshot").first,
+               let payload = snap["payload"] as? [String: Any] {
+                manifesto = payload["manifesto"] as? String ?? manifesto
+                valueTags = selectedIds(payload["value_tags"], catalog: TagLibrary.values)
+                interestTags = selectedIds(payload["interest_tags"], catalog: TagLibrary.interests)
+            }
             failure = nil
         } catch {
             failure = error.localizedDescription
         }
         loading = false
+    }
+
+    private func selectedIds(_ raw: Any?, catalog: [PortraitTag]) -> Set<String> {
+        let values = (raw as? [Any])?.compactMap { $0 as? String } ?? []
+        var selected = Set<String>()
+        for value in values {
+            if let tag = catalog.first(where: { $0.id == value || $0.label == value }) {
+                selected.insert(tag.id)
+            }
+        }
+        return selected
+    }
+
+    private func saveSnapshot() async {
+        let text = manifesto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            notice = "先写一句个人宣言"
+            return
+        }
+        saving = true
+        defer { saving = false }
+        do {
+            try await api.createTimelineEvent(
+                kind: "identity_snapshot",
+                title: "人格快照",
+                summary: String(text.prefix(80)),
+                payload: [
+                    "manifesto": text,
+                    "value_tags": Array(valueTags),
+                    "interest_tags": Array(interestTags),
+                ]
+            )
+            notice = "快照已保存"
+            await load()
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    private func saveRecord() async {
+        let title = recordTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else {
+            notice = "先写个标题"
+            return
+        }
+        saving = true
+        defer { saving = false }
+        do {
+            try await api.createTimelineEvent(
+                kind: recordKind,
+                title: title,
+                summary: recordSummary.trimmingCharacters(in: .whitespacesAndNewlines),
+                payload: ["source": "portrait"]
+            )
+            recordTitle = ""
+            recordSummary = ""
+            notice = "已记入档案"
+            await load()
+        } catch {
+            notice = error.localizedDescription
+        }
     }
 }
 

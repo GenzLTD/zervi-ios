@@ -20,6 +20,9 @@
 		CF15B20A74BB075F8BED63AF /* ZerviApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CAE66FF44A4A9D6206B471A /* ZerviApp.swift */; };
 		A11B0001HUBVIEW0000000002 /* HubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001HUBVIEW0000000001 /* HubView.swift */; };
 		A11B0001NARRVW0000000002 /* NarrativeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001NARRVW0000000001 /* NarrativeViews.swift */; };
+		A11B0001TAGLIB0000000002 /* TagLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001TAGLIB0000000001 /* TagLibrary.swift */; };
+		A11B0001LEGALVW0000000002 /* LegalOnboardingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001LEGALVW0000000001 /* LegalOnboardingViews.swift */; };
+		A11B0001JDMATCH0000000002 /* JdMatchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001JDMATCH0000000001 /* JdMatchView.swift */; };
 		A11B0001ASKVIEW0000000002 /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001ASKVIEW0000000001 /* AskView.swift */; };
 		A11B0001CAREERVW0000000002 /* CareerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001CAREERVW0000000001 /* CareerView.swift */; };
 		A11B0001TOKENS000000000002 /* Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001TOKENS000000000001 /* Tokens.swift */; };
@@ -35,6 +38,9 @@
 		1CAE66FF44A4A9D6206B471A /* ZerviApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZerviApp.swift; sourceTree = "<group>"; };
 		A11B0001HUBVIEW0000000001 /* HubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubView.swift; sourceTree = "<group>"; };
 		A11B0001NARRVW0000000001 /* NarrativeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrativeViews.swift; sourceTree = "<group>"; };
+		A11B0001TAGLIB0000000001 /* TagLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagLibrary.swift; sourceTree = "<group>"; };
+		A11B0001LEGALVW0000000001 /* LegalOnboardingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalOnboardingViews.swift; sourceTree = "<group>"; };
+		A11B0001JDMATCH0000000001 /* JdMatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JdMatchView.swift; sourceTree = "<group>"; };
 		A11B0001ASKVIEW0000000001 /* AskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskView.swift; sourceTree = "<group>"; };
 		A11B0001CAREERVW0000000001 /* CareerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareerView.swift; sourceTree = "<group>"; };
 		A11B0001TOKENS000000000001 /* Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tokens.swift; sourceTree = "<group>"; };
@@ -81,6 +87,9 @@
 				63FA5C66911B5BB74C64D01E /* WorkbenchView.swift */,
 				A11B0001HUBVIEW0000000001 /* HubView.swift */,
 				A11B0001NARRVW0000000001 /* NarrativeViews.swift */,
+				A11B0001TAGLIB0000000001 /* TagLibrary.swift */,
+				A11B0001LEGALVW0000000001 /* LegalOnboardingViews.swift */,
+				A11B0001JDMATCH0000000001 /* JdMatchView.swift */,
 				A11B0001ASKVIEW0000000001 /* AskView.swift */,
 				A11B0001CAREERVW0000000001 /* CareerView.swift */,
 				A11B0001TOKENS000000000001 /* Tokens.swift */,
@@ -199,6 +208,9 @@
 				DBEEF183E6267BAB1D9888B7 /* WorkbenchView.swift in Sources */,
 				A11B0001HUBVIEW0000000002 /* HubView.swift in Sources */,
 				A11B0001NARRVW0000000002 /* NarrativeViews.swift in Sources */,
+				A11B0001TAGLIB0000000002 /* TagLibrary.swift in Sources */,
+				A11B0001LEGALVW0000000002 /* LegalOnboardingViews.swift in Sources */,
+				A11B0001JDMATCH0000000002 /* JdMatchView.swift in Sources */,
 				A11B0001ASKVIEW0000000002 /* AskView.swift in Sources */,
 				A11B0001CAREERVW0000000002 /* CareerView.swift in Sources */,
 				A11B0001TOKENS000000000002 /* Tokens.swift in Sources */,
