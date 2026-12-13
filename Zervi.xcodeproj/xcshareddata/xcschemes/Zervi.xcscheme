@@ -65,6 +65,12 @@
             value = "http://127.0.0.1:3333"
             isEnabled = "NO">
          </EnvironmentVariable>
+         <!-- 双轨 E2E：默认走 xcconfig=SG(api.genz.ltd)；验 CN 时只勾下面这一项 -->
+         <EnvironmentVariable
+            key = "SERVER_BASE_URL"
+            value = "http://106.52.73.17"
+            isEnabled = "NO">
+         </EnvironmentVariable>
       </EnvironmentVariables>
    </LaunchAction>
    <ProfileAction
