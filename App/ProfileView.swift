@@ -1,6 +1,7 @@
 // MARK: - ProfileView.swift
 // 我的：邮箱登录外壳 + 与小程序相同的静态人民币档。本版本不开放付费。
 import SwiftUI
+import WebKit
 
 struct ProfileView: View {
     @EnvironmentObject var auth: AuthStore
@@ -16,6 +17,13 @@ struct ProfileView: View {
                                 MembershipView()
                             } label: {
                                 menuRow(icon: "⭐", title: "升级会员", badge: planetxTierName(user.tier))
+                            }
+                            .buttonStyle(.plain)
+                            Divider().background(PxToken.borderSubtle)
+                            NavigationLink {
+                                CircleVenueView()
+                            } label: {
+                                menuRow(icon: "🪑", title: "围坐会场")
                             }
                             .buttonStyle(.plain)
                             Divider().background(PxToken.borderSubtle)
@@ -366,5 +374,60 @@ private struct OperatorFooter: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
     }
+}
+
+/// 登录后换会场票，在网页里入场。票写入页面的 sessionStorage，不出现在网址里。
+struct CircleVenueView: View {
+    @State private var token: String?
+    @State private var failure: String?
+    private let api = APIClient()
+
+    var body: some View {
+        Group {
+            if let token, let url = circlePageURL {
+                CircleWebView(url: url, token: token)
+            } else if let failure {
+                ContentUnavailableView("还进不了会场", systemImage: "person.crop.circle.badge.exclamationmark", description: Text(failure))
+            } else {
+                ProgressView("正在换入场票…")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(PxToken.bgCanvas)
+        .navigationTitle("围坐会场")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .task {
+            guard token == nil, failure == nil else { return }
+            do {
+                token = try await api.circleEntryToken()
+            } catch {
+                failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
+    }
+
+    private var circlePageURL: URL? {
+        let root = APIConfig.baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return URL(string: root + "/circle/")
+    }
+}
+
+private struct CircleWebView: UIViewRepresentable {
+    let url: URL
+    let token: String
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        let source = "sessionStorage.setItem('gfcc_circle_token', '\(token)');"
+        config.userContentController.addUserScript(
+            WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.load(URLRequest(url: url))
+        return web
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {}
 }
 

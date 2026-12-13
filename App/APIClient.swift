@@ -454,8 +454,20 @@ struct APIClient {
         return obj
     }
 
+    /// 用当前登录 JWT 换一张会场票。内核只认这张 HS256，不认 looma 登录票。
+    func circleEntryToken() async throws -> String {
+        let obj = try await object(path: "/v1/auth/bridge", method: "POST", body: ["target": "circle"])
+        guard let token = obj["circle_token"] as? String,
+              token.range(of: #"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$"#,
+                          options: .regularExpression) != nil
+        else {
+            throw APIError(status: 0, code: "bridge", message: "会场入场票没有签发", requiredScope: nil)
+        }
+        return token
+    }
+
     /// 展示用人民币档，与小程序 `STATIC_CN_PLANS` 同一份名字和价格。
-    /// 不请求 `/v1/payment/plans?region=CN`：api.genz.ltd 对该查询返回 403 region_not_supported。
+    /// 不请求 `/v1/payment/plans?region=CN`：CN 主机对该查询返回 403 region_not_supported。
     static let cnDisplayPlans: [(tier: String, name: String, price: Int, features: [String], upgradable: Bool)] = [
         ("free", "免费版", 0, ["人格测评（基础）", "基础职位匹配", "每日 3 次简历解析"], false),
         ("supporter", "支持者版", 29, ["进阶职位匹配", "无限简历解析", "每日 100 次 AI 对话", "PlanetX 支持者徽章"], true),

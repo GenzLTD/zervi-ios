@@ -51,7 +51,8 @@
 `project.yml` 里以 `packages: ZIPFoundation: path: Vendor/ZIPFoundation` 本地路径引用。
 
 **设计要点：后端地址不写死在代码里。** 由 `project.yml` → xcconfig → Info.plist 的 `SERVER_BASE_URL` 注入：
-- Debug 和 Release 默认都是线上 looma：`https://api.genz.ltd`（与小程序 `PRODUCTION_ORIGIN` 相同）
+- Debug 和 Release 默认都是线上 looma：`https://api.szbolent.com`（与小程序 `PRODUCTION_ORIGIN` 相同）
+- 登录后在「我的」打开「围坐会场」。页面地址是同一主机的 `/circle/`，入场票由 `POST /v1/auth/bridge`（`target=circle`）换取，不放进网址。
 - 本机网关：在 scheme 里勾上 `SERVER_BASE_URL=http://127.0.0.1:3333`（默认关闭）。环境变量优先于 Info.plist
 
 ---
@@ -161,7 +162,7 @@ curl --noproxy '*' http://127.0.0.1:3333/health
 1. Xcode → Settings → Accounts 登录 Apple ID（GenzLTD 开发者账号）
 2. `project.yml` 里 `DEVELOPMENT_TEAM` 填 Team ID，重新 `xcodegen generate`
 3. 真机首次调试：手机插 Mac → Xcode 信任设备 → 自动管理签名即可
-4. Archive 用 Release scheme。`SERVER_BASE_URL` 已经指向 `https://api.genz.ltd`
+4. Archive 用 Release scheme。`SERVER_BASE_URL` 已经指向 `https://api.szbolent.com`
 
 ⚠️ 注意：本地 Debug 用 `http://` + `NSAllowsLocalNetworking` **仅限开发期**。上架版本若仍走 HTTP 会被 App Store 审核关注，Release 必须全链路 HTTPS。
 
