@@ -22,6 +22,16 @@ enum APIConfig {
 
     /// 与鸿蒙 `local_gateway_origin` 同一含义。设置页写入后，下一请求即用这个地址。
     static let gatewayOverrideKey = "local_gateway_origin"
+    /// 本机终端网关。围坐页面不在这台机器上；云端会场用编译进包的地址。
+    static let localTerminalOrigin = "http://127.0.0.1:3333"
+
+    /// 开关打开才是本机终端。没有覆盖时，看编译进包的地址是不是本机。
+    static var usesLocalTerminal: Bool {
+        if let override = gatewayOverride {
+            return override == localTerminalOrigin
+        }
+        return isLocal
+    }
 
     static var gatewayOverride: String? {
         get {
@@ -48,6 +58,53 @@ enum APIConfig {
 
     static var isLocal: Bool {
         ["127.0.0.1", "localhost"].contains(baseURL.host ?? "")
+    }
+
+    /// 当前请求是不是云端会场。临时地址（例如旧隧道）不算。
+    static var isCloudVenue: Bool {
+        guard let cloud = URL(string: productionOrigin) else { return false }
+        return sameOrigin(baseURL, cloud)
+    }
+
+    /// 写入下一台主机。主机没变时返回 false，不取消进行中的请求。
+    @discardableResult
+    static func applyGateway(_ origin: String?) -> Bool {
+        let before = baseURL
+        let trimmed = origin?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty {
+            gatewayOverride = nil
+        } else {
+            guard let url = URL(string: trimmed), url.scheme != nil, url.host != nil else { return false }
+            gatewayOverride = trimmed
+        }
+        let after = baseURL
+        guard !sameOrigin(before, after) else { return false }
+        cancelTasks(aimedAt: before)
+        return true
+    }
+
+    static func sameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
+        func port(_ url: URL) -> Int {
+            if let value = url.port { return value }
+            switch url.scheme?.lowercased() {
+            case "https": return 443
+            case "http": return 80
+            default: return -1
+            }
+        }
+        return lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
+            && lhs.host?.lowercased() == rhs.host?.lowercased()
+            && port(lhs) == port(rhs)
+    }
+
+    /// 切走之后，还打在旧主机上的请求作废，避免旧令牌继续送出去。
+    private static func cancelTasks(aimedAt previous: URL) {
+        URLSession.shared.getAllTasks { tasks in
+            for task in tasks {
+                guard let url = task.originalRequest?.url, sameOrigin(url, previous) else { continue }
+                task.cancel()
+            }
+        }
     }
 }
 
@@ -300,12 +357,16 @@ struct APIClient {
     }
 
     /// GET /v1/compliance/consent/status — 看某个 scope 是否已授予。
-    /// 服务端没有这条路由（404）时视为无门禁，调用方可以继续。
+    /// 这台主机没有授权接口（404）时不能当成已允许，否则本机和云端的门禁会对不上。
     func consentGranted(_ scope: String) async throws -> Bool {
         let req = try authRequest("/v1/compliance/consent/status")
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 404 { return true }
+        if code == 404 {
+            throw APIError(status: 404, code: "consent_unavailable",
+                           message: "这台主机没有授权接口，不能把未查询到的授权当成已允许。",
+                           requiredScope: scope)
+        }
         guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let status = obj["status"] as? [String: Any] else {

@@ -230,6 +230,7 @@ struct LegalView: View {
     @State private var busyScope = ""
     @State private var notice = ""
     @State private var confirmDelete = false
+    @State private var localTerminal = APIConfig.usesLocalTerminal
 
     var body: some View {
         ScrollView {
@@ -243,6 +244,23 @@ struct LegalView: View {
                 Text(LegalCopy.terms)
                     .font(.callout)
                     .foregroundStyle(PxToken.textSecondary)
+                Text("数据去向")
+                    .font(.headline)
+                    .foregroundStyle(PxToken.textPrimary)
+                Text(destinationNote)
+                    .font(.caption)
+                    .foregroundStyle(PxToken.textSecondary)
+                Toggle(isOn: $localTerminal) {
+                    Text("本地终端")
+                        .foregroundStyle(PxToken.textPrimary)
+                }
+                .tint(PxToken.accent)
+                if !APIConfig.usesLocalTerminal && !APIConfig.isCloudVenue {
+                    Button("改到云端会场") {
+                        notice = commitDataDestination(APIConfig.productionOrigin, auth: auth)
+                        localTerminal = false
+                    }
+                }
                 Text("授权")
                     .font(.headline)
                     .foregroundStyle(PxToken.textPrimary)
@@ -287,12 +305,28 @@ struct LegalView: View {
         .navigationTitle("隐私与协议")
         .toolbarColorScheme(.dark, for: .navigationBar)
         .task { await reload() }
+        .onChange(of: localTerminal) { _, useLocal in
+            let next = useLocal ? APIConfig.localTerminalOrigin : APIConfig.productionOrigin
+            let note = commitDataDestination(next, auth: auth)
+            if !note.isEmpty { notice = note }
+        }
         .alert("申请注销账号", isPresented: $confirmDelete) {
             Button("继续注销", role: .destructive) { Task { await deleteAccount() } }
             Button("取消", role: .cancel) {}
         } message: {
             Text("将退出本机登录，并复制运营邮箱。请用邮件申请服务端注销。")
         }
+    }
+
+    private var destinationNote: String {
+        let url = APIConfig.baseURL.absoluteString
+        if APIConfig.usesLocalTerminal {
+            return "简历、职位和问答发往本机 \(url)。这台机器没有围坐会场。"
+        }
+        if APIConfig.isCloudVenue {
+            return "请求与围坐页面都走 \(url)。换票也打向这台主机。"
+        }
+        return "当前是临时地址 \(url)。它不是云端会场，授权记录也不在会场那台主机上。"
     }
 
     private func reload() async {
@@ -324,6 +358,7 @@ struct LegalView: View {
 }
 
 struct SettingsView: View {
+    @EnvironmentObject private var auth: AuthStore
     @State private var gateway = APIConfig.gatewayOverride ?? ""
     @State private var notice = ""
 
@@ -337,7 +372,7 @@ struct SettingsView: View {
                     .font(.callout)
                     .foregroundStyle(PxToken.textPrimary)
                     .textSelection(.enabled)
-                Text("编译进包的地址是 \(APIConfig.rawURL)。换网络时把本地网关写在下面，下一请求就会改走这个地址。")
+                Text("本地终端和云端会场在「隐私与协议」里切换。临时地址会退出当前登录，并在隐私页标明它不是云端会场。编译进包的地址是 \(APIConfig.rawURL)。")
                     .font(.caption)
                     .foregroundStyle(PxToken.textSecondary)
                 TextField("http://127.0.0.1:3333", text: $gateway)
@@ -350,9 +385,9 @@ struct SettingsView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(PxToken.accent)
                 Button("恢复编译地址") {
-                    APIConfig.gatewayOverride = nil
                     gateway = ""
-                    notice = "已恢复为 \(APIConfig.baseURL.absoluteString)"
+                    notice = commitDataDestination(nil, auth: auth)
+                    if notice.isEmpty { notice = "地址没有变化" }
                 }
                 if !notice.isEmpty {
                     Text(notice).font(.caption).foregroundStyle(PxToken.signal)
@@ -368,8 +403,8 @@ struct SettingsView: View {
     private func save() {
         let trimmed = gateway.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            APIConfig.gatewayOverride = nil
-            notice = "已恢复为 \(APIConfig.baseURL.absoluteString)"
+            notice = commitDataDestination(nil, auth: auth)
+            if notice.isEmpty { notice = "地址没有变化" }
             return
         }
         guard let url = URL(string: trimmed),
@@ -379,7 +414,18 @@ struct SettingsView: View {
             notice = "请填写带 http 或 https 的完整地址"
             return
         }
-        APIConfig.gatewayOverride = trimmed
-        notice = "下一请求将使用 \(APIConfig.baseURL.absoluteString)"
+        notice = commitDataDestination(trimmed, auth: auth)
+        if notice.isEmpty { notice = "地址没有变化" }
     }
+}
+
+/// 隐私页和设置页共用。主机变了就取消旧请求；已登录则清掉令牌，避免把这台主机的票送到下一台。
+@MainActor
+func commitDataDestination(_ origin: String?, auth: AuthStore) -> String {
+    guard APIConfig.applyGateway(origin) else { return "" }
+    if auth.isLoggedIn {
+        auth.logout()
+        return "已切换数据去向，并退出本机登录。请用这台主机的账号再登录。"
+    }
+    return "下一请求将使用 \(APIConfig.baseURL.absoluteString)"
 }
