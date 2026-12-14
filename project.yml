@@ -72,9 +72,9 @@ schemes:
     run:
       config: Debug
       environmentVariables:
-        # 默认关闭。勾上之后盖过 xcconfig，用来连本机 api-gateway :3333。
+        # Run 勾上之后盖过 xcconfig，用来连本机 api-gateway :3333。Archive 仍走 xcconfig 的生产源。
         - variable: SERVER_BASE_URL
           value: http://127.0.0.1:3333
-          isEnabled: false
+          isEnabled: true
     archive:
       config: Release
