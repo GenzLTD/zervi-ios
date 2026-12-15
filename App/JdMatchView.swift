@@ -1,6 +1,7 @@
 // MARK: - JdMatchView.swift
-// 粘贴 JD → 解析确认 → 选一份简历对标 → 可选深度匹配。
-// POST /v1/jobs/parse、/v1/jobs/jd-match、/v1/jobs/jd-deep-match。
+// 粘贴 JD → 解析确认 → 选一份简历对标。
+// POST /v1/jobs/parse、POST /v1/jobs/match {resume_id, job_description}。
+// 106（looma）没有 /v1/jobs/jd-match 与 /v1/jobs/jd-deep-match，深度匹配入口不放出来。
 import SwiftUI
 
 struct JdMatchView: View {
@@ -11,17 +12,13 @@ struct JdMatchView: View {
     @State private var parsed: [String: Any] = [:]
     @State private var resumes: [(id: String, title: String)] = []
     @State private var resumeId = ""
-    @State private var matchId = ""
     @State private var scoreText = ""
     @State private var reasons: [String] = []
     @State private var gaps: [String] = []
     @State private var suggestions: [String] = []
-    @State private var company = ""
-    @State private var city = ""
-    @State private var district = ""
-    @State private var deepLines: [String] = []
     @State private var busy = ""
     @State private var notice = ""
+    @State private var needConsent = false
 
     private let api = APIClient()
 
@@ -73,27 +70,9 @@ struct JdMatchView: View {
                         Text(scoreText)
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(PxToken.signal)
-                        bulletBlock("匹配原因", reasons)
+                        bulletBlock("匹配要点", reasons)
                         bulletBlock("差距", gaps)
                         bulletBlock("建议", suggestions)
-                    }
-                    if !matchId.isEmpty {
-                        Text("深度匹配")
-                            .font(.headline)
-                            .foregroundStyle(PxToken.textPrimary)
-                        TextField("公司名称", text: $company)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("常驻城市", text: $city)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("区", text: $district)
-                            .textFieldStyle(.roundedBorder)
-                        Button(busy == "deep" ? "计算中…" : "钱多事少离家近") { Task { await deepMatch() } }
-                            .buttonStyle(.bordered)
-                            .tint(PxToken.accent)
-                            .disabled(busy != "" || company.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        ForEach(deepLines, id: \.self) { line in
-                            Text(line).font(.caption).foregroundStyle(PxToken.textSecondary)
-                        }
                     }
                     if !notice.isEmpty {
                         Text(notice).font(.caption).foregroundStyle(PxToken.textSecondary)
@@ -108,6 +87,12 @@ struct JdMatchView: View {
         .task {
             if jdText.isEmpty { jdText = prefill }
             await loadResumes()
+        }
+        .alert(APIClient.jobseekerConsentTitle, isPresented: $needConsent) {
+            Button("同意") { Task { await agreeAndMatch() } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(APIClient.jobseekerConsentBody)
         }
     }
 
@@ -161,53 +146,109 @@ struct JdMatchView: View {
         defer { busy = "" }
         do {
             parsed = try await api.parseJobDescription(jdText)
-            if company.isEmpty { company = string(parsed["company"]) ?? "" }
         } catch {
             notice = error.localizedDescription
         }
     }
 
     private func match() async {
-        busy = "match"
-        notice = ""
-        defer { busy = "" }
+        switch await api.gateJobseeker(isLoggedIn: auth.isLoggedIn) {
+        case .proceed:
+            await performMatch()
+        case .needLogin:
+            notice = "请先到「我的」登录。"
+        case .needConsent:
+            needConsent = true
+        case .failed(let error):
+            notice = error.localizedDescription
+        }
+    }
+
+    private func agreeAndMatch() async {
         do {
-            let obj = try await api.jdMatch(jdText: jdText, resumeId: resumeId)
-            matchId = obj["match_id"] as? String ?? ""
-            let result = obj["result"] as? [String: Any] ?? obj
-            scoreText = percentLabel(result["score"]) ?? ""
-            reasons = strings(result["reasons"])
-            gaps = strings(result["gaps"])
-            suggestions = strings(result["suggestions"])
-            if company.isEmpty { company = string(parsed["company"]) ?? "" }
+            try await api.grantConsent(APIClient.jobseekerConsentScope)
+            await performMatch()
         } catch {
             notice = error.localizedDescription
         }
     }
 
-    private func deepMatch() async {
-        busy = "deep"
+    /// 106 单岗契约：POST /v1/jobs/match，读 matches[0].scores。
+    private func performMatch() async {
+        busy = "match"
         notice = ""
         defer { busy = "" }
         do {
-            let obj = try await api.jdDeepMatch(
-                matchId: matchId,
-                company: company.trimmingCharacters(in: .whitespacesAndNewlines),
-                city: city.trimmingCharacters(in: .whitespacesAndNewlines),
-                district: district.trimmingCharacters(in: .whitespacesAndNewlines)
+            let obj = try await api.matchResumeToJob(
+                resumeId: resumeId,
+                jobDescription: jdText,
+                jobTitle: string(parsed["position"]) ?? string(parsed["title"]) ?? "",
+                jobCompany: string(parsed["company"]) ?? "",
+                jobLocation: string(parsed["location"]) ?? "",
+                jobSalaryRange: string(parsed["salary_range"]) ?? ""
             )
-            let record = obj["deep_match"] as? [String: Any] ?? [:]
-            let result = record["result"] as? [String: Any] ?? [:]
-            var lines: [String] = []
-            if let money = percentLabel(result["money"]) { lines.append("钱多 \(money)") }
-            if let ease = percentLabel(result["ease"]) { lines.append("事少 \(ease)") }
-            if let distance = percentLabel(result["distance"]) { lines.append("离家近 \(distance)") }
-            if let overall = percentLabel(result["overall"]) { lines.append("综合 \(overall)") }
-            if let analysis = string(result["analysis"]), !analysis.isEmpty { lines.append(analysis) }
-            lines.append(contentsOf: strings(result["suggestions"]))
-            deepLines = lines
+            applyMatch(obj)
+        } catch let error as APIClient.APIError where error.needsConsent {
+            needConsent = true
         } catch {
             notice = error.localizedDescription
+        }
+    }
+
+    private func applyMatch(_ obj: [String: Any]) {
+        let matches = obj["matches"] as? [[String: Any]] ?? []
+        guard let match = matches.first else {
+            scoreText = ""
+            reasons = []
+            gaps = []
+            suggestions = []
+            notice = (obj["message"] as? String) ?? "没有匹配结果"
+            return
+        }
+        let scores = match["scores"] as? [String: Any] ?? [:]
+        scoreText = percentLabel(scores["overall"] ?? match["score"] ?? match["match_score"]) ?? ""
+        let fromScores = strings(scores["fit_bullets"])
+        let bullets = fromScores.isEmpty ? strings(match["fit_bullets"]) : fromScores
+        if bullets.isEmpty {
+            let summary = ((scores["summary"] as? String) ?? (match["reason"] as? String) ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            reasons = summary.isEmpty ? [] : [summary]
+        } else {
+            reasons = bullets
+        }
+        gaps = gapLines(scores["gap_analysis"] ?? match["gap_analysis"])
+        suggestions = planLines((scores["improvement_plan"] as? String) ?? (match["improvement_plan"] as? String) ?? "")
+    }
+
+    private func gapLines(_ raw: Any?) -> [String] {
+        let items = raw as? [Any] ?? []
+        return items.compactMap { item -> String? in
+            if let text = item as? String {
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : trimmed
+            }
+            guard let row = item as? [String: Any] else { return nil }
+            let skill = (row["skill"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !skill.isEmpty else { return nil }
+            let gap = (row["gap"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let tip = (row["suggestion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            var line = skill
+            if !gap.isEmpty { line += "：\(gap)" }
+            if !tip.isEmpty { line += "（建议：\(tip)）" }
+            return line
+        }
+    }
+
+    private func planLines(_ plan: String) -> [String] {
+        plan.split(whereSeparator: \.isNewline).compactMap { raw in
+            var line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { return nil }
+            for prefix in ["- ", "* ", "• "] where line.hasPrefix(prefix) {
+                line = String(line.dropFirst(prefix.count))
+            }
+            return line.replacingOccurrences(of: "**", with: "").isEmpty
+                ? nil
+                : line.replacingOccurrences(of: "**", with: "")
         }
     }
 

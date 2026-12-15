@@ -8,11 +8,16 @@ struct JobsView: View {
     @State private var needLogin = false
     @State private var needConsent = false
     @State private var jobs: [[String: Any]] = []
+    @State private var jobsPage = 1
+    @State private var jobsTotal = 0
+    @State private var jobsHasMore = false
     @State private var loadingJobs = false
+    @State private var loadingMoreJobs = false
     @State private var jobsFailure: PxLoadFailure?
 
     @State private var resumeText = ""
     @State private var matches: [[String: Any]] = []
+    @State private var matchSummary = ""
     @State private var matching = false
     @State private var matchFailure: PxLoadFailure?
     @State private var creditCards: [String: CreditSnapshot] = [:]
@@ -104,6 +109,11 @@ struct JobsView: View {
             if let matchFailure {
                 StateView(failure: matchFailure, size: .section) { runMatch() }
             }
+            if !matchSummary.isEmpty {
+                Text(matchSummary)
+                    .font(.caption)
+                    .foregroundStyle(PxToken.textSecondary)
+            }
 
             if !matches.isEmpty {
                 ForEach(Array(matches.enumerated()), id: \.offset) { _, m in
@@ -116,20 +126,30 @@ struct JobsView: View {
         .padding(.horizontal)
     }
 
-    /// 匹配结果来自库内职位（job_id / title / score）；其余键仍通用渲染
+    /// fair_match.v1 / 单岗匹配卡片：名次、分数、要点、差距、建议。
     private func matchCard(_ m: [String: Any]) -> some View {
         let title = (m["title"] as? String)
             ?? (m["job_title"] as? String)
             ?? (m["position"] as? String)
             ?? "匹配结果"
         let score = Self.displayScore(m)
-        let rest = m.filter {
-            !["title", "job_title", "position", "score", "match_score",
-              "scores", "description", "jd_snapshot"].contains($0.key)
-        }
+        let scores = m["scores"] as? [String: Any] ?? [:]
+        let reasons = Self.reasonLines(scores: scores, match: m)
+        let gaps = Self.gapLines(scores["gap_analysis"] ?? m["gap_analysis"])
+        let plan = Self.planLines((scores["improvement_plan"] as? String) ?? (m["improvement_plan"] as? String) ?? "")
+        let meta = [m["company"] as? String, m["location"] as? String, m["salary_range"] as? String]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        let rank = Self.number(m["rank"])
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
+                if let rank, rank >= 1 {
+                    Text(verbatim: "#\(Int(rank))")
+                        .font(.caption.weight(.bold).monospaced())
+                        .foregroundStyle(PxToken.accent)
+                }
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
                 Spacer()
                 if let score {
@@ -140,21 +160,28 @@ struct JobsView: View {
                         .foregroundStyle(PxToken.signal)
                 }
             }
-            ForEach(rest.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
-                if let s = value as? String, !s.isEmpty, key != "company" {
-                    HStack(alignment: .top, spacing: 8) {
-                        Text(key).font(.caption2.weight(.semibold)).foregroundStyle(PxToken.textTertiary)
-                            .frame(width: 64, alignment: .leading)
-                        Text(s).font(.caption).foregroundStyle(PxToken.textSecondary)
-                    }
-                }
+            if !meta.isEmpty {
+                Text(meta).font(.caption).foregroundStyle(PxToken.textSecondary)
             }
+            bulletBlock("匹配要点", reasons)
+            bulletBlock("差距", gaps)
+            bulletBlock("建议", plan)
             if let company = m["company"] as? String, !company.isEmpty {
                 creditBlock(company)
             }
         }
         .padding(12)
         .background(PxToken.bgElevated, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder
+    private func bulletBlock(_ title: String, _ lines: [String]) -> some View {
+        if !lines.isEmpty {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(PxToken.textPrimary)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line).font(.caption).foregroundStyle(PxToken.textSecondary)
+            }
+        }
     }
 
     // ── 职位库 ──
@@ -197,6 +224,19 @@ struct JobsView: View {
                     .padding(.horizontal)
                 }
                 ForEach(Array(jobs.enumerated()), id: \.offset) { _, j in jobCard(j) }
+                if jobsHasMore {
+                    Button {
+                        Task { await loadJobs(reset: false) }
+                    } label: {
+                        Text(loadingMoreJobs ? "加载中" : "继续加载（\(jobs.count)/\(jobsTotal)）")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .foregroundStyle(PxToken.accent)
+                    }
+                    .disabled(loadingMoreJobs)
+                    .padding(.horizontal)
+                }
             }
         }
     }
@@ -250,12 +290,26 @@ struct JobsView: View {
 
     // MARK: - 动作
 
-    private func loadJobs() async {
-        if jobs.isEmpty { loadingJobs = true }
+    private func loadJobs(reset: Bool = true) async {
+        if reset {
+            if jobs.isEmpty { loadingJobs = true }
+            jobsPage = 1
+        } else {
+            loadingMoreJobs = true
+        }
         jobsFailure = nil
-        do { jobs = try await api.listJobs() }
-        catch { jobsFailure = .classify(error) }
+        let page = reset ? 1 : jobsPage + 1
+        do {
+            let result = try await api.listJobs(page: page, pageSize: 50)
+            jobs = reset ? result.jobs : jobs + result.jobs
+            jobsPage = result.page
+            jobsTotal = result.total
+            jobsHasMore = result.hasMore && !result.jobs.isEmpty
+        } catch {
+            jobsFailure = .classify(error)
+        }
         loadingJobs = false
+        loadingMoreJobs = false
     }
 
     private func runMatch() {
@@ -390,10 +444,20 @@ struct JobsView: View {
     }
 
     private func performMatch() async {
-        matching = true; matches = []; matchFailure = nil
+        matching = true
+        matches = []
+        matchSummary = ""
+        matchFailure = nil
         defer { matching = false }
         do {
-            matches = try await api.matchJobs(resumeText: resumeText)
+            let result = try await api.matchJobs(resumeText: resumeText)
+            matches = result.matches
+            var parts: [String] = []
+            if !result.funnelSummary.isEmpty { parts.append(result.funnelSummary) }
+            if result.totalEvaluated > 0 { parts.append("评估 \(result.totalEvaluated)") }
+            if !result.reportId.isEmpty { parts.append("报告 \(result.reportId)") }
+            if matches.isEmpty { parts.append("筛选条件下暂无可匹配职位") }
+            matchSummary = parts.joined(separator: " · ")
         } catch let e as APIClient.APIError where e.needsConsent {
             needConsent = true
         } catch {
@@ -407,6 +471,54 @@ struct JobsView: View {
             return overall
         }
         return number(m["score"]) ?? number(m["match_score"])
+    }
+
+    private static func reasonLines(scores: [String: Any], match: [String: Any]) -> [String] {
+        let fromScores = strings(scores["fit_bullets"])
+        let bullets = fromScores.isEmpty ? strings(match["fit_bullets"]) : fromScores
+        if !bullets.isEmpty { return bullets }
+        let summary = ((scores["summary"] as? String) ?? (match["reason"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return summary.isEmpty ? [] : [summary]
+    }
+
+    private static func gapLines(_ raw: Any?) -> [String] {
+        let items = raw as? [Any] ?? []
+        return items.compactMap { item -> String? in
+            if let text = item as? String {
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : trimmed
+            }
+            guard let row = item as? [String: Any] else { return nil }
+            let skill = (row["skill"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !skill.isEmpty else { return nil }
+            let gap = (row["gap"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let tip = (row["suggestion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            var line = skill
+            if !gap.isEmpty { line += "：\(gap)" }
+            if !tip.isEmpty { line += "（建议：\(tip)）" }
+            return line
+        }
+    }
+
+    private static func planLines(_ plan: String) -> [String] {
+        plan.split(whereSeparator: \.isNewline).compactMap { raw in
+            var line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { return nil }
+            for prefix in ["- ", "* ", "• "] where line.hasPrefix(prefix) {
+                line = String(line.dropFirst(prefix.count))
+            }
+            line = line.replacingOccurrences(of: "**", with: "")
+            return line.isEmpty ? nil : line
+        }
+    }
+
+    private static func strings(_ raw: Any?) -> [String] {
+        if let values = raw as? [String] { return values.filter { !$0.isEmpty } }
+        if let values = raw as? [Any] {
+            return values.compactMap { $0 as? String }.filter { !$0.isEmpty }
+        }
+        return []
     }
 
     private static func number(_ value: Any?) -> Double? {

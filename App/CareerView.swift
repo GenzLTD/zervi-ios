@@ -248,7 +248,7 @@ struct CareerView: View {
     private func loadJobs() async {
         if jobs.isEmpty { jobsPhase = .loading }
         do {
-            jobs = try await api.listJobs()
+            jobs = try await api.listJobs(page: 1, pageSize: 20).jobs
             jobsPhase = .ready
         } catch {
             jobsPhase = .failed(.classify(error))
@@ -306,8 +306,14 @@ struct CareerView: View {
             if mode == 0 {
                 result = try await api.parseResume(text: body)
             } else {
-                let matches = try await api.matchJobs(resumeText: body)
-                let data = try JSONSerialization.data(withJSONObject: matches, options: [.prettyPrinted, .sortedKeys])
+                let matched = try await api.matchJobs(resumeText: body)
+                var payload: [String: Any] = [
+                    "matches": matched.matches,
+                    "total_evaluated": matched.totalEvaluated,
+                ]
+                if !matched.reportId.isEmpty { payload["report_id"] = matched.reportId }
+                if !matched.funnelSummary.isEmpty { payload["funnel_summary"] = matched.funnelSummary }
+                let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
                 result = String(data: data, encoding: .utf8) ?? ""
             }
         } catch {
