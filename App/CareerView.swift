@@ -248,7 +248,7 @@ struct CareerView: View {
     private func loadJobs() async {
         if jobs.isEmpty { jobsPhase = .loading }
         do {
-            jobs = try await api.listJobs()
+            jobs = try await api.listJobs(page: 1, pageSize: 20).jobs
             jobsPhase = .ready
         } catch {
             jobsPhase = .failed(.classify(error))

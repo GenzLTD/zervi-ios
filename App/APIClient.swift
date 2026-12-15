@@ -168,25 +168,66 @@ struct APIClient {
         return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
     }
 
-    /// GET /v1/jobs/list —— 职位库
-    func listJobs() async throws -> [[String: Any]] {
-        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("/v1/jobs/list"))
-        req.timeoutInterval = 15
+    /// GET /v1/jobs/list 的一页。106（looma，2026-12-12）默认 page=1、page_size=50、上限 100，
+    /// `total` 是全库计数，`has_more` 表示后面还有页。没有 `page` 字段的响应（本机 job-service）视为整表。
+    struct JobListPage {
+        var jobs: [[String: Any]]
+        var total: Int
+        var page: Int
+        var hasMore: Bool
+    }
+
+    /// 全库撮合（fair_match.v1）或本机库内检索的响应。106 在无 job_id / job_description 时走漏斗，
+    /// 并带回 report_id 与 funnel；本机网关只回 matches。
+    struct LibraryMatchResult {
+        var matches: [[String: Any]]
+        var totalEvaluated: Int
+        var reportId: String
+        var funnelSummary: String
+    }
+
+    /// GET /v1/jobs/list —— 职位库，按 106 的 page/page_size 取一页。
+    func listJobs(page: Int = 1, pageSize: Int = 50) async throws -> JobListPage {
+        let safePage = max(1, page)
+        let safeSize = min(100, max(1, pageSize))
+        guard var components = URLComponents(
+            url: APIConfig.baseURL.appendingPathComponent("/v1/jobs/list"),
+            resolvingAgainstBaseURL: false
+        ) else {
+            throw APIError(status: -1, code: "bad_url", message: "职位列表地址无效", requiredScope: nil)
+        }
+        components.queryItems = [
+            URLQueryItem(name: "page", value: String(safePage)),
+            URLQueryItem(name: "page_size", value: String(safeSize)),
+        ]
+        guard let url = components.url else {
+            throw APIError(status: -1, code: "bad_url", message: "职位列表地址无效", requiredScope: nil)
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 20
         attachAuth(&req)
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
             throw apiError(code: code, data: data)
         }
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let jobs = obj["jobs"] as? [[String: Any]] else {
-            return []
+        let obj = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        let jobs = obj["jobs"] as? [[String: Any]] ?? []
+        let total = Self.jsonInt(obj["total"]) ?? jobs.count
+        let pageNum = Self.jsonInt(obj["page"]) ?? safePage
+        let hasMore: Bool
+        if obj["page"] == nil && obj["has_more"] == nil {
+            hasMore = false
+        } else if let flag = Self.jsonBool(obj["has_more"]) {
+            hasMore = flag
+        } else {
+            hasMore = pageNum * safeSize < total
         }
-        return jobs
+        return JobListPage(jobs: jobs, total: total, page: pageNum, hasMore: hasMore)
     }
 
-    /// POST /v1/jobs/match —— 对库内职位检索；元素含 job_id / title / score / reasons
-    func matchJobs(resumeText: String) async throws -> [[String: Any]] {
+    /// POST /v1/jobs/match —— 只传简历正文时，106 进入 fair_match.v1（登录 + 漏斗），本机网关仍做库内检索。
+    func matchJobs(resumeText: String) async throws -> LibraryMatchResult {
         var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("/v1/jobs/match"))
         req.httpMethod = "POST"
         req.timeoutInterval = 300
@@ -199,11 +240,64 @@ struct APIClient {
         guard (200..<300).contains(code) else {
             throw apiError(code: code, data: data)
         }
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let matches = obj["matches"] as? [[String: Any]] else {
-            return []
+        let obj = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        return Self.libraryMatchResult(obj)
+    }
+
+    /// POST /v1/jobs/match —— 单岗对标。106 用 resume_id 取简历全文，有 job_description 时不进 fair 撮合。
+    /// 云端 looma 没有 /v1/jobs/jd-match 与 /v1/jobs/jd-deep-match。
+    func matchResumeToJob(
+        resumeId: String,
+        jobDescription: String,
+        jobTitle: String = "",
+        jobCompany: String = "",
+        jobLocation: String = "",
+        jobSalaryRange: String = ""
+    ) async throws -> [String: Any] {
+        var body: [String: Any] = [
+            "resume_id": resumeId,
+            "job_description": jobDescription,
+        ]
+        if !jobTitle.isEmpty { body["job_title"] = jobTitle }
+        if !jobCompany.isEmpty { body["job_company"] = jobCompany }
+        if !jobLocation.isEmpty { body["job_location"] = jobLocation }
+        if !jobSalaryRange.isEmpty { body["job_salary_range"] = jobSalaryRange }
+        return try await object(path: "/v1/jobs/match", method: "POST", body: body, timeout: 300)
+    }
+
+    private static func libraryMatchResult(_ obj: [String: Any]) -> LibraryMatchResult {
+        let matches = obj["matches"] as? [[String: Any]] ?? []
+        let total = jsonInt(obj["total_evaluated"]) ?? matches.count
+        let reportId = (obj["report_id"] as? String) ?? ""
+        var funnelSummary = ""
+        if let funnel = obj["funnel"] as? [String: Any] {
+            let hard = jsonInt(funnel["hard_filtered"]) ?? total
+            let pre = jsonInt(funnel["pre_ranked"]) ?? 0
+            let scored = jsonInt(funnel["llm_scored"]) ?? total
+            funnelSummary = "筛选 \(hard) · 预排 \(pre) · 精评 \(scored)"
         }
-        return matches
+        return LibraryMatchResult(
+            matches: matches,
+            totalEvaluated: total,
+            reportId: reportId,
+            funnelSummary: funnelSummary
+        )
+    }
+
+    private static func jsonInt(_ value: Any?) -> Int? {
+        switch value {
+        case let n as Int: return n
+        case let n as NSNumber: return n.intValue
+        default: return nil
+        }
+    }
+
+    private static func jsonBool(_ value: Any?) -> Bool? {
+        switch value {
+        case let b as Bool: return b
+        case let n as NSNumber: return n.boolValue
+        default: return nil
+        }
     }
 
     private func send(_ req: URLRequest) async throws -> String {
@@ -572,24 +666,6 @@ struct APIClient {
     func parseJobDescription(_ text: String) async throws -> [String: Any] {
         let obj = try await object(path: "/v1/jobs/parse", method: "POST", body: ["text": text], timeout: 60)
         return obj["parsed"] as? [String: Any] ?? obj
-    }
-
-    /// POST /v1/jobs/jd-match
-    func jdMatch(jdText: String, resumeId: String) async throws -> [String: Any] {
-        try await object(path: "/v1/jobs/jd-match", method: "POST", body: [
-            "jd_text": jdText,
-            "resume_id": resumeId,
-        ], timeout: 90)
-    }
-
-    /// POST /v1/jobs/jd-deep-match
-    func jdDeepMatch(matchId: String, company: String, city: String, district: String) async throws -> [String: Any] {
-        try await object(path: "/v1/jobs/jd-deep-match", method: "POST", body: [
-            "match_id": matchId,
-            "company_name": company,
-            "resident_city": city,
-            "resident_district": district,
-        ], timeout: 90)
     }
 
     /// GET /v1/trust/attestations
