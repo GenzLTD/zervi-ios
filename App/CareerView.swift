@@ -1,5 +1,5 @@
 // MARK: - CareerView.swift
-// 求职：解析、匹配、职位库、我的简历。
+// 星途：解析、匹配、职位库、我的简历。
 // 简历详情 / 模板 / 屏蔽企业与小程序一样保持关闭，不进入空页。
 import SwiftUI
 
@@ -25,7 +25,7 @@ struct CareerView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Picker("求职", selection: $mode) {
+                    Picker("星途", selection: $mode) {
                         Text("解析").tag(0)
                         Text("匹配").tag(1)
                     }
@@ -114,7 +114,7 @@ struct CareerView: View {
                 .padding()
             }
             .background(PxToken.bgCanvas)
-            .navigationTitle("求职")
+            .navigationTitle("星途")
             .toolbarColorScheme(.dark, for: .navigationBar)
             .task {
                 await loadJobs()

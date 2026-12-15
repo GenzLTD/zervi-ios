@@ -25,7 +25,7 @@ struct ZerviApp: App {
                             .tabItem { Label("问答", systemImage: "bubble.left.and.bubble.right") }
                             .tag(1)
                         CareerView()
-                            .tabItem { Label("求职", systemImage: "briefcase") }
+                            .tabItem { Label("星途", systemImage: "briefcase") }
                             .tag(2)
                         ProfileView()
                             .tabItem { Label("我的", systemImage: "person.crop.circle") }

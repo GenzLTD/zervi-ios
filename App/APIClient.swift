@@ -575,6 +575,14 @@ struct APIClient {
         return resumes
     }
 
+    /// GET /v1/resume/list 的 total。我的页用它显示「简历 N」。
+    func myResumeTotal() async throws -> Int {
+        let obj = try await object(path: "/v1/resume/list")
+        if let total = obj["total"] as? NSNumber { return total.intValue }
+        if let total = obj["total"] as? Int { return total }
+        return (obj["resumes"] as? [Any])?.count ?? 0
+    }
+
     /// GET /v1/job-posts — 当前账号自己发布的职位。免费档 403。
     func listMyJobPosts() async throws -> (posts: [[String: Any]], count: Int, limit: Int?) {
         let req = try authRequest("/v1/job-posts")

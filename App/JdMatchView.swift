@@ -50,20 +50,42 @@ struct JdMatchView: View {
                     if !parsed.isEmpty {
                         parsedCard
                     }
+                    Text("第二步 · 选择要匹配的简历")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(PxToken.textPrimary)
                     if resumes.isEmpty {
-                        Text("还没有可选简历。先在求职页上传或解析一份。")
+                        Text("还没有可选简历。先在星途页上传或解析一份。")
                             .font(.caption)
                             .foregroundStyle(PxToken.textSecondary)
                     } else {
-                        Picker("对标简历", selection: $resumeId) {
-                            Text("选择一份简历").tag("")
-                            ForEach(resumes, id: \.id) { row in
-                                Text(row.title).tag(row.id)
+                        ForEach(resumes, id: \.id) { row in
+                            Button {
+                                resumeId = row.id
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text(row.title)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(PxToken.textPrimary)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: resumeId == row.id ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(resumeId == row.id ? PxToken.accent : PxToken.textTertiary)
+                                        .accessibilityLabel(resumeId == row.id ? "已勾选" : "未勾选")
+                                }
+                                .padding(14)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(PxToken.bgSurface, in: RoundedRectangle(cornerRadius: 12))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(resumeId == row.id ? PxToken.accent : Color.clear, lineWidth: 1.5)
+                                }
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(resumeId == row.id ? .isSelected : AccessibilityTraits())
                         }
                     }
-                    Button(busy == "match" ? "对标中…" : "对标此岗") { Task { await match() } }
-                        .buttonStyle(.bordered)
+                    Button(busy == "match" ? "匹配中…" : "开始匹配") { Task { await match() } }
+                        .buttonStyle(.borderedProminent)
                         .tint(PxToken.accent)
                         .disabled(busy != "" || resumeId.isEmpty)
                     if !scoreText.isEmpty {
@@ -137,7 +159,6 @@ struct JdMatchView: View {
                 ?? "未命名简历"
             return (id, title)
         }
-        if resumeId.isEmpty { resumeId = resumes.first?.id ?? "" }
     }
 
     private func parse() async {
