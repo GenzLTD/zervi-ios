@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct ZerviApp: App {
-    /// 全 App 共用的登录态（token 从钥匙串恢复，冷启动用 /v1/auth/profile 校验）
+    /// 全 App 共用的登录态。隐私门通过后才从钥匙串恢复并校验 token。
     @StateObject private var auth = AuthStore()
     @StateObject private var gate = AppGate()
     /// 记住上次停留的 Tab（默认母舰）
@@ -36,9 +36,18 @@ struct ZerviApp: App {
             .tint(PxToken.accent)
             .environmentObject(auth)
             .environmentObject(gate)
+            .task { beginSessionIfReady() }
+            .onChange(of: gate.privacyAccepted) { _, _ in beginSessionIfReady() }
+            .onChange(of: gate.ageConfirmed) { _, _ in beginSessionIfReady() }
             .onReceive(NotificationCenter.default.publisher(for: .pxOpenLogin)) { _ in
                 selectedTab = 3
             }
+        }
+    }
+
+    private func beginSessionIfReady() {
+        if gate.privacyAccepted && gate.ageConfirmed {
+            auth.startSession()
         }
     }
 }

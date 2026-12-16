@@ -178,8 +178,12 @@ struct CareerView: View {
             }
         }
         switch resumesPhase {
-        case .idle, .loading where resumes.isEmpty && !auth.isLoggedIn:
+        case .idle where !auth.isLoggedIn:
             StateView(type: .noPermission, variant: .unauth, size: .section)
+        case .loading where resumes.isEmpty && !auth.isLoggedIn:
+            StateView(type: .noPermission, variant: .unauth, size: .section)
+        case .idle:
+            StateSkeleton(variant: .list, rows: 3)
         case .loading where resumes.isEmpty:
             StateSkeleton(variant: .list, rows: 3)
         case .failed(let failure) where resumes.isEmpty:
@@ -398,6 +402,16 @@ struct JobDetailView: View {
                             .foregroundStyle(PxToken.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    NavigationLink {
+                        JdMatchView(prefill: benchmarkText)
+                    } label: {
+                        Text("对标此岗")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(PxToken.accent)
                 }
             }
             .padding()
@@ -421,6 +435,12 @@ struct JobDetailView: View {
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: "\n\n")
+    }
+
+    private var benchmarkText: String {
+        let title = (job["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle
+        if jdText.isEmpty { return title }
+        return "\(title)\n\(jdText)"
     }
 
     private func load() async {
