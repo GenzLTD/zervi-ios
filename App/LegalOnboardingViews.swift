@@ -81,7 +81,7 @@ enum LegalCopy {
     默认不向境外提供个人信息。
 
     六、你的权利
-    你可以在本页阅读政策、撤回单项授权，或申请注销账号。撤回不影响撤回前已经完成的处理。
+    你可以在本页阅读政策、撤回单项授权，或注销账号。撤回不影响撤回前已经完成的处理。
     """
 
     static let terms = """
@@ -225,11 +225,11 @@ struct OnboardingView: View {
 
 struct LegalView: View {
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var gate: AppGate
     @State private var granted: [String: Bool] = [:]
     @State private var busyScope = ""
     @State private var notice = ""
     @State private var confirmDelete = false
+    @State private var deleting = false
     @State private var localTerminal = APIConfig.usesLocalTerminal
 
     var body: some View {
@@ -291,10 +291,13 @@ struct LegalView: View {
                     UIPasteboard.general.string = LegalCopy.contact
                     notice = "邮箱已复制"
                 }
-                Button("申请注销账号", role: .destructive) {
+                Text("注销即刻生效且不可恢复：邮箱、账号标识等信息将被删除或匿名化，简历等数据无法找回；审计日志按法规留存不少于6个月。")
+                    .font(.caption)
+                    .foregroundStyle(PxToken.textSecondary)
+                Button(deleting ? "注销中" : "注销账号", role: .destructive) {
                     confirmDelete = true
                 }
-                .disabled(!auth.isLoggedIn)
+                .disabled(!auth.isLoggedIn || deleting)
                 if !notice.isEmpty {
                     Text(notice).font(.caption).foregroundStyle(PxToken.signal)
                 }
@@ -310,11 +313,11 @@ struct LegalView: View {
             let note = commitDataDestination(next, auth: auth)
             if !note.isEmpty { notice = note }
         }
-        .alert("申请注销账号", isPresented: $confirmDelete) {
-            Button("继续注销", role: .destructive) { Task { await deleteAccount() } }
+        .alert("注销账号", isPresented: $confirmDelete) {
+            Button("确认注销", role: .destructive) { Task { await deleteAccount() } }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将退出本机登录，并复制运营邮箱。请用邮件申请服务端注销。")
+            Text("注销即刻生效且不可恢复。邮箱、账号标识等信息将被删除或匿名化，简历等数据无法找回。确定要注销吗？")
         }
     }
 
@@ -347,13 +350,18 @@ struct LegalView: View {
     }
 
     private func deleteAccount() async {
-        for scope in LegalCopy.scopes.map(\.id) {
-            try? await APIClient().revokeConsent(scope)
+        deleting = true
+        defer { deleting = false }
+        do {
+            try await APIClient().deleteAccount()
+            auth.logout()
+            notice = "账号已在服务端完成注销，本机登录态已清除，相关标识信息已匿名化处理。"
+        } catch let error as APIClient.APIError where error.status == 401 {
+            auth.logout()
+            notice = "登录已失效，本机登录已清除。"
+        } catch {
+            notice = "注销失败，请稍后重试"
         }
-        UIPasteboard.general.string = LegalCopy.contact
-        auth.logout()
-        gate.clearLocalSessionFlags()
-        notice = "本机已退出。请用复制的邮箱发送注销申请。"
     }
 }
 

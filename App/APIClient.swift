@@ -547,6 +547,14 @@ struct APIClient {
         return map
     }
 
+    /// POST /v1/account/delete — 服务端匿名化当前账号。成功体为 `{"ok":true,"deleted":true}`。
+    func deleteAccount() async throws {
+        let req = try authRequest("/v1/account/delete", method: "POST")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw apiError(code: code, data: data) }
+    }
+
     /// POST /v1/compliance/consent/revoke { scope }
     func revokeConsent(_ scope: String) async throws {
         _ = try await object(path: "/v1/compliance/consent/revoke", method: "POST", body: ["scope": scope])
@@ -573,6 +581,14 @@ struct APIClient {
               let resumes = obj["resumes"] as? [[String: Any]]
         else { return [] }
         return resumes
+    }
+
+    /// GET /v1/resume/list 的 total。我的页用它显示「简历 N」。
+    func myResumeTotal() async throws -> Int {
+        let obj = try await object(path: "/v1/resume/list")
+        if let total = obj["total"] as? NSNumber { return total.intValue }
+        if let total = obj["total"] as? Int { return total }
+        return (obj["resumes"] as? [Any])?.count ?? 0
     }
 
     /// GET /v1/job-posts — 当前账号自己发布的职位。免费档 403。

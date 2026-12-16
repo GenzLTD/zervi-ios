@@ -29,6 +29,7 @@
 		A11B0001PXMETR000000000002 /* PxMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001PXMETR000000000001 /* PxMetrics.swift */; };
 		A11B0001STATEV000000000002 /* StateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B0001STATEV000000000001 /* StateView.swift */; };
 		DBEEF183E6267BAB1D9888B7 /* WorkbenchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63FA5C66911B5BB74C64D01E /* WorkbenchView.swift */; };
+		A11B0001PRIVCY0000000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A11B0001PRIVCY0000000001 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -51,6 +52,7 @@
 		63FA5C66911B5BB74C64D01E /* WorkbenchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbenchView.swift; sourceTree = "<group>"; };
 		678D60A8DFA18F1C0C82C073 /* Zervi.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Zervi.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A40905EA1F8EE53A2B2F0439 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A11B0001PRIVCY0000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AB6069D8DC4E7D68C940CD1B /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		BE99B60786B25E4123749EFF /* AuthStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthStore.swift; sourceTree = "<group>"; };
 		CAB4C35EB9AD9C1584561797 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
@@ -70,6 +72,17 @@
 		};
 /* End PBXFrameworksBuildPhase section */
 
+/* Begin PBXResourcesBuildPhase section */
+		A11B0001PRIVCY0000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A11B0001PRIVCY0000000002 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXGroup section */
 		6861B0C25C984CC26C49B520 /* App */ = {
 			isa = PBXGroup;
@@ -78,6 +91,7 @@
 				BE99B60786B25E4123749EFF /* AuthStore.swift */,
 				EC9BEB3302B58AD60E35BA1D /* DocumentExtractor.swift */,
 				A40905EA1F8EE53A2B2F0439 /* Info.plist */,
+				A11B0001PRIVCY0000000001 /* PrivacyInfo.xcprivacy */,
 				1564A79A055B105DD9096865 /* JobsView.swift */,
 				CAB4C35EB9AD9C1584561797 /* Keychain.swift */,
 				08031858E92BCD90C367E737 /* PlaceholderViews.swift */,
@@ -142,6 +156,7 @@
 			buildPhases = (
 				7CD625E1B9A9112FAB2A9B00 /* Sources */,
 				88135E3DFAA80A4931980E1A /* Frameworks */,
+				A11B0001PRIVCY0000000003 /* Resources */,
 			);
 			buildRules = (
 			);

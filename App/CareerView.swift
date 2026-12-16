@@ -1,5 +1,5 @@
 // MARK: - CareerView.swift
-// 求职：解析、匹配、职位库、我的简历。
+// 星途：解析、匹配、职位库、我的简历。
 // 简历详情 / 模板 / 屏蔽企业与小程序一样保持关闭，不进入空页。
 import SwiftUI
 
@@ -25,7 +25,7 @@ struct CareerView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Picker("求职", selection: $mode) {
+                    Picker("星途", selection: $mode) {
                         Text("解析").tag(0)
                         Text("匹配").tag(1)
                     }
@@ -114,7 +114,7 @@ struct CareerView: View {
                 .padding()
             }
             .background(PxToken.bgCanvas)
-            .navigationTitle("求职")
+            .navigationTitle("星途")
             .toolbarColorScheme(.dark, for: .navigationBar)
             .task {
                 await loadJobs()
@@ -178,8 +178,12 @@ struct CareerView: View {
             }
         }
         switch resumesPhase {
-        case .idle, .loading where resumes.isEmpty && !auth.isLoggedIn:
+        case .idle where !auth.isLoggedIn:
             StateView(type: .noPermission, variant: .unauth, size: .section)
+        case .loading where resumes.isEmpty && !auth.isLoggedIn:
+            StateView(type: .noPermission, variant: .unauth, size: .section)
+        case .idle:
+            StateSkeleton(variant: .list, rows: 3)
         case .loading where resumes.isEmpty:
             StateSkeleton(variant: .list, rows: 3)
         case .failed(let failure) where resumes.isEmpty:
@@ -398,6 +402,16 @@ struct JobDetailView: View {
                             .foregroundStyle(PxToken.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    NavigationLink {
+                        JdMatchView(prefill: benchmarkText)
+                    } label: {
+                        Text("对标此岗")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(PxToken.accent)
                 }
             }
             .padding()
@@ -421,6 +435,12 @@ struct JobDetailView: View {
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: "\n\n")
+    }
+
+    private var benchmarkText: String {
+        let title = (job["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle
+        if jdText.isEmpty { return title }
+        return "\(title)\n\(jdText)"
     }
 
     private func load() async {

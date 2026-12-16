@@ -1,6 +1,6 @@
 // MARK: - AuthStore.swift
 // 登录态的唯一真源：token 存 Keychain，用户档案存内存。
-// 冷启动时用 /v1/auth/profile 校验 token（与小程序 authApi.profile 相同）。401 才清掉。
+// 隐私门通过后才用 /v1/auth/profile 校验钥匙串里的 token。401 才清掉。
 import SwiftUI
 
 @MainActor
@@ -15,8 +15,12 @@ final class AuthStore: ObservableObject {
     @Published var notice: String?
 
     var isLoggedIn: Bool { user != nil && token != nil }
+    private var sessionStarted = false
 
-    init() {
+    /// 隐私门通过之后才恢复钥匙串并发起 `/v1/auth/profile`。未同意时不打生产请求。
+    func startSession() {
+        guard !sessionStarted else { return }
+        sessionStarted = true
         restore()
     }
 

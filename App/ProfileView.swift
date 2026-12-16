@@ -5,6 +5,8 @@ import WebKit
 
 struct ProfileView: View {
     @EnvironmentObject var auth: AuthStore
+    @State private var resumeCount: Int?
+    private let api = APIClient()
 
     var body: some View {
         NavigationStack {
@@ -12,6 +14,13 @@ struct ProfileView: View {
                 VStack(spacing: 16) {
                     if let user = auth.user {
                         AccountHero(user: user)
+                        if let resumeCount {
+                            Text("简历 \(resumeCount)")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(PxToken.textPrimary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 20)
+                        }
                         VStack(spacing: 0) {
                             NavigationLink {
                                 MembershipView()
@@ -74,7 +83,16 @@ struct ProfileView: View {
             .background(PxToken.bgCanvas)
             .navigationTitle("我的")
             .toolbarColorScheme(.dark, for: .navigationBar)
+            .task(id: auth.user?.email) { await loadResumeCount() }
         }
+    }
+
+    private func loadResumeCount() async {
+        guard auth.isLoggedIn else {
+            resumeCount = nil
+            return
+        }
+        resumeCount = try? await api.myResumeTotal()
     }
 
     private func menuRow(icon: String, title: String, badge: String? = nil) -> some View {
