@@ -80,6 +80,7 @@ struct ProfileView: View {
                 }
                 .padding(.vertical, 16)
             }
+            .clearsFloatingTabBar()
             .background(PxToken.bgCanvas)
             .navigationTitle("我的")
             .toolbarColorScheme(.dark, for: .navigationBar)
@@ -134,6 +135,7 @@ struct PartnerDashboardView: View {
             }
             .padding()
         }
+        .clearsFloatingTabBar()
         .background(PxToken.bgCanvas)
         .navigationTitle("合伙人")
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -372,6 +374,7 @@ struct MembershipView: View {
             }
             .padding()
         }
+        .clearsFloatingTabBar()
         .background(PxToken.bgCanvas)
         .navigationTitle("升级会员")
         .toolbarColorScheme(.dark, for: .navigationBar)

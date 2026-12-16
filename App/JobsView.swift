@@ -45,6 +45,7 @@ struct JobsView: View {
                 }
                 .padding(.vertical)
             }
+            .clearsFloatingTabBar()
             .background(PxToken.bgCanvas)
             .navigationTitle("岗位匹配")
             .toolbarColorScheme(.dark, for: .navigationBar)

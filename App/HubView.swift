@@ -77,6 +77,7 @@ struct HubView: View {
                 }
                 .padding()
             }
+            .clearsFloatingTabBar()
             .background(PxToken.bgCanvas)
             .navigationTitle("母舰")
             .toolbarColorScheme(.dark, for: .navigationBar)

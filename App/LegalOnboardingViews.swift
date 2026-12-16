@@ -304,6 +304,7 @@ struct LegalView: View {
             }
             .padding()
         }
+        .clearsFloatingTabBar()
         .background(PxToken.bgCanvas)
         .navigationTitle("隐私与协议")
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -403,6 +404,7 @@ struct SettingsView: View {
             }
             .padding()
         }
+        .clearsFloatingTabBar()
         .background(PxToken.bgCanvas)
         .navigationTitle("设置")
         .toolbarColorScheme(.dark, for: .navigationBar)

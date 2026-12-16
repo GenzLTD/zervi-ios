@@ -103,6 +103,7 @@ struct JdMatchView: View {
             }
             .padding()
         }
+        .clearsFloatingTabBar()
         .background(PxToken.bgCanvas)
         .navigationTitle("对标此岗")
         .toolbarColorScheme(.dark, for: .navigationBar)

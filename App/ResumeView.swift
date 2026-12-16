@@ -43,6 +43,7 @@ struct ResumeView: View {
                 }
                 .padding(.vertical)
             }
+            .clearsFloatingTabBar()
             .background(Color(.systemGroupedBackground))
             .navigationTitle("简历工坊")
             .fileImporter(isPresented: $showImporter,

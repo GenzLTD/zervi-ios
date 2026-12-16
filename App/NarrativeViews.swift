@@ -50,6 +50,7 @@ struct DomainGateView: View {
             }
             .padding()
         }
+        .clearsFloatingTabBar()
         .background(PxToken.bgCanvas)
         .navigationTitle("六域之门")
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -87,6 +88,7 @@ struct NarrativeDomainView: View {
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .clearsFloatingTabBar()
         .background(PxToken.bgCanvas)
         .navigationTitle(gate.key)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -372,6 +374,7 @@ struct ProfileArchiveView: View {
             }
             .padding()
         }
+        .clearsFloatingTabBar()
         .background(PxToken.bgCanvas)
         .navigationTitle("星际档案")
         .toolbarColorScheme(.dark, for: .navigationBar)

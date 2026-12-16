@@ -113,6 +113,7 @@ struct CareerView: View {
                 }
                 .padding()
             }
+            .clearsFloatingTabBar()
             .background(PxToken.bgCanvas)
             .navigationTitle("星途")
             .toolbarColorScheme(.dark, for: .navigationBar)
@@ -417,6 +418,7 @@ struct JobDetailView: View {
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .clearsFloatingTabBar()
         .background(PxToken.bgCanvas)
         .navigationTitle("职位详情")
         .navigationBarTitleDisplayMode(.inline)

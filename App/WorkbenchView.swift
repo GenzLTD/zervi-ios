@@ -17,6 +17,7 @@ struct WorkbenchView: View {
                 }
                 .padding(.bottom, 32)
             }
+            .clearsFloatingTabBar()
             .background(Color(.systemGroupedBackground))
             .navigationTitle("")
             .navigationBarHidden(true)
