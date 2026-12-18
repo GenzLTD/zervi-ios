@@ -22,13 +22,15 @@ enum APIConfig {
 
     /// 与鸿蒙 `local_gateway_origin` 同一含义。设置页写入后，下一请求即用这个地址。
     static let gatewayOverrideKey = "local_gateway_origin"
-    /// 本机终端网关。围坐页面不在这台机器上；云端会场用编译进包的地址。
+    /// 本机 looma，与 106 同一套实现。围坐页面不在这台机器上；云端会场用编译进包的地址。
+    static let localParityOrigin = "http://127.0.0.1:5200"
+    /// 终端机联调网关。只在设置页显式写入时使用。
     static let localTerminalOrigin = "http://127.0.0.1:3333"
 
-    /// 开关打开才是本机终端。没有覆盖时，看编译进包的地址是不是本机。
+    /// 开关打开才是本机 looma。没有覆盖时，看编译进包的地址是不是本机。
     static var usesLocalTerminal: Bool {
         if let override = gatewayOverride {
-            return override == localTerminalOrigin
+            return override == localParityOrigin
         }
         return isLocal
     }
@@ -283,9 +285,36 @@ struct APIClient {
         return JobListPage(jobs: jobs, total: total, page: pageNum, hasMore: hasMore)
     }
 
-    /// 打开匹配时开始求职会话。静默期即使同意还在，服务端也不读简历。
-    func startSeekingSession() async {
-        _ = try? await object(path: "/v1/jobs/seeking/start", method: "POST", body: [:])
+    struct SeekingWindow: Identifiable, Equatable {
+        var id: String
+        var name: String
+        var eventId: String?
+    }
+
+    /// 个人求职期不带 eventId。招聘会场次把 eventId 交给服务端校验。
+    func startSeekingSession(eventId: String? = nil) async {
+        var body: [String: Any] = [:]
+        if let eventId, !eventId.isEmpty { body["event_id"] = eventId }
+        _ = try? await object(path: "/v1/jobs/seeking/start", method: "POST", body: body)
+    }
+
+    func seekingWindows() async -> [SeekingWindow] {
+        var windows = [SeekingWindow(id: "personal", name: "个人求职期", eventId: nil)]
+        guard let obj = try? await object(path: "/v1/jobs/seeking/windows", method: "GET", body: nil),
+              let rows = obj["windows"] as? [[String: Any]] else {
+            return windows
+        }
+        windows = rows.compactMap { row in
+            let name = row["name"] as? String ?? ""
+            guard !name.isEmpty else { return nil }
+            let eventId = row["event_id"] as? String
+            let id = (eventId?.isEmpty == false) ? eventId! : "personal"
+            return SeekingWindow(id: id, name: name, eventId: eventId)
+        }
+        if windows.isEmpty {
+            windows = [SeekingWindow(id: "personal", name: "个人求职期", eventId: nil)]
+        }
+        return windows
     }
 
     /// 离开匹配页就结束会话。

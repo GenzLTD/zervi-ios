@@ -5,6 +5,10 @@ import SwiftUI
 
 struct CareerView: View {
     @EnvironmentObject private var auth: AuthStore
+    @State private var seekingWindows: [APIClient.SeekingWindow] = [
+        APIClient.SeekingWindow(id: "personal", name: "个人求职期", eventId: nil)
+    ]
+    @State private var seekingWindow: String?
     @State private var mode = 0
     @State private var text = ""
     @State private var result = ""
@@ -30,6 +34,23 @@ struct CareerView: View {
                         Text("匹配").tag(1)
                     }
                     .pickerStyle(.segmented)
+                    if mode == 1 {
+                        Text("先选择求职窗口。打开这一页不会开始读简历。")
+                            .font(.caption)
+                            .foregroundStyle(PxToken.textSecondary)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(seekingWindows) { window in
+                                    Button(window.name) { seekingWindow = window.id }
+                                        .font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(seekingWindow == window.id ? PxToken.accent : PxToken.bgSurface, in: Capsule())
+                                        .foregroundStyle(seekingWindow == window.id ? PxToken.accentOn : PxToken.textPrimary)
+                                }
+                            }
+                        }
+                    }
                     NavigationLink {
                         JdMatchView(prefill: mode == 1 ? text : "")
                     } label: {
@@ -120,6 +141,7 @@ struct CareerView: View {
             .task {
                 await loadJobs()
                 await loadResumes()
+                if auth.isLoggedIn { seekingWindows = await api.seekingWindows() }
             }
             .onChange(of: auth.isLoggedIn) { _, _ in
                 Task { await loadResumes() }
@@ -315,7 +337,12 @@ struct CareerView: View {
             if mode == 0 {
                 result = try await api.parseResume(text: body)
             } else {
-                await api.startSeekingSession()
+                guard let seekingWindow else {
+                    result = "请先选择个人求职期或一场招聘会"
+                    return
+                }
+                let eventId = seekingWindows.first { $0.id == seekingWindow }?.eventId
+                await api.startSeekingSession(eventId: eventId)
                 let matched = try await api.matchJobs(resumeText: body)
                 var payload: [String: Any] = [
                     "matches": matched.matches,

@@ -251,7 +251,7 @@ struct LegalView: View {
                     .font(.caption)
                     .foregroundStyle(PxToken.textSecondary)
                 Toggle(isOn: $localTerminal) {
-                    Text("本地终端")
+                    Text("本机 Looma")
                         .foregroundStyle(PxToken.textPrimary)
                 }
                 .tint(PxToken.accent)
@@ -310,7 +310,7 @@ struct LegalView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .task { await reload() }
         .onChange(of: localTerminal) { _, useLocal in
-            let next = useLocal ? APIConfig.localTerminalOrigin : APIConfig.productionOrigin
+            let next = useLocal ? APIConfig.localParityOrigin : APIConfig.productionOrigin
             let note = commitDataDestination(next, auth: auth)
             if !note.isEmpty { notice = note }
         }
@@ -325,7 +325,7 @@ struct LegalView: View {
     private var destinationNote: String {
         let url = APIConfig.baseURL.absoluteString
         if APIConfig.usesLocalTerminal {
-            return "简历、职位和问答发往本机 \(url)。这台机器没有围坐会场。"
+            return "简历、职位和问答发往本机 Looma \(url)，与 106 同一套实现。这台机器没有围坐会场。"
         }
         if APIConfig.isCloudVenue {
             return "请求与围坐页面都走 \(url)。换票也打向这台主机。"
@@ -381,10 +381,10 @@ struct SettingsView: View {
                     .font(.callout)
                     .foregroundStyle(PxToken.textPrimary)
                     .textSelection(.enabled)
-                Text("本地终端和云端会场在「隐私与协议」里切换。临时地址会退出当前登录，并在隐私页标明它不是云端会场。编译进包的地址是 \(APIConfig.rawURL)。")
+                Text("本机 Looma 和云端会场在「隐私与协议」里切换。终端机联调可在此填写 :3333。临时地址会退出当前登录，并在隐私页标明它不是云端会场。编译进包的地址是 \(APIConfig.rawURL)。")
                     .font(.caption)
                     .foregroundStyle(PxToken.textSecondary)
-                TextField("http://127.0.0.1:3333", text: $gateway)
+                TextField("http://127.0.0.1:5200", text: $gateway)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(12)

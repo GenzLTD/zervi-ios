@@ -8,6 +8,10 @@ struct JdMatchView: View {
     @EnvironmentObject private var auth: AuthStore
     var prefill: String = ""
 
+    @State private var seekingWindows: [APIClient.SeekingWindow] = [
+        APIClient.SeekingWindow(id: "personal", name: "个人求职期", eventId: nil)
+    ]
+    @State private var seekingWindow: String?
     @State private var jdText = ""
     @State private var parsed: [String: Any] = [:]
     @State private var resumes: [(id: String, title: String)] = []
@@ -34,6 +38,21 @@ struct JdMatchView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(PxToken.accent)
                 } else {
+                    Text("先选择求职窗口。打开这一页不会开始读简历。")
+                        .font(.caption)
+                        .foregroundStyle(PxToken.textSecondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(seekingWindows) { window in
+                                Button(window.name) { seekingWindow = window.id }
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(seekingWindow == window.id ? PxToken.accent : PxToken.bgSurface, in: Capsule())
+                                    .foregroundStyle(seekingWindow == window.id ? PxToken.accentOn : PxToken.textPrimary)
+                            }
+                        }
+                    }
                     Text("把目标岗位的招聘说明贴进来。")
                         .font(.caption)
                         .foregroundStyle(PxToken.textSecondary)
@@ -110,7 +129,7 @@ struct JdMatchView: View {
         .task {
             if jdText.isEmpty { jdText = prefill }
             await loadResumes()
-            if auth.isLoggedIn { await api.startSeekingSession() }
+            if auth.isLoggedIn { seekingWindows = await api.seekingWindows() }
         }
         .onDisappear { Task { await api.stopSeekingSession() } }
         .alert(APIClient.jobseekerConsentTitle, isPresented: $needConsent) {
@@ -203,7 +222,12 @@ struct JdMatchView: View {
         notice = ""
         defer { busy = "" }
         do {
-            await api.startSeekingSession()
+            guard let seekingWindow else {
+                notice = "请先选择个人求职期或一场招聘会"
+                return
+            }
+            let eventId = seekingWindows.first { $0.id == seekingWindow }?.eventId
+            await api.startSeekingSession(eventId: eventId)
             let obj = try await api.matchResumeToJob(
                 resumeId: resumeId,
                 jobDescription: jdText,

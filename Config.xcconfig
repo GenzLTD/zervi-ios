@@ -9,6 +9,7 @@ DEVELOPMENT_TEAM =
 GENERATE_INFOPLIST_FILE = YES
 
 // 与小程序 config.ts 的 PRODUCTION_ORIGIN 同一源：looma SaaS（api.szbolent.com，腾讯云 CN 106）。
-// 本地网关：改成 http:/$()/127.0.0.1:3333，或在 scheme 里启用 SERVER_BASE_URL。
+// 本地验收：改成 http:/$()/127.0.0.1:5200，或在 scheme 里启用 SERVER_BASE_URL。
+// 终端机联调才改成 http:/$()/127.0.0.1:3333。
 // ⚠️ xcconfig 中 // 是注释符，URL 的 // 必须用 $() 空展开绕过
 SERVER_BASE_URL = https:/$()/api.szbolent.com
