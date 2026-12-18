@@ -283,6 +283,16 @@ struct APIClient {
         return JobListPage(jobs: jobs, total: total, page: pageNum, hasMore: hasMore)
     }
 
+    /// 打开匹配时开始求职会话。静默期即使同意还在，服务端也不读简历。
+    func startSeekingSession() async {
+        _ = try? await object(path: "/v1/jobs/seeking/start", method: "POST", body: [:])
+    }
+
+    /// 离开匹配页就结束会话。
+    func stopSeekingSession() async {
+        _ = try? await object(path: "/v1/jobs/seeking/stop", method: "POST", body: [:])
+    }
+
     /// POST /v1/jobs/match —— 只传简历正文时，106 进入 fair_match.v1（登录 + 漏斗），本机网关仍做库内检索。
     func matchJobs(resumeText: String) async throws -> LibraryMatchResult {
         var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("/v1/jobs/match"))

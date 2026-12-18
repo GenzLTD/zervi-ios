@@ -110,7 +110,9 @@ struct JdMatchView: View {
         .task {
             if jdText.isEmpty { jdText = prefill }
             await loadResumes()
+            if auth.isLoggedIn { await api.startSeekingSession() }
         }
+        .onDisappear { Task { await api.stopSeekingSession() } }
         .alert(APIClient.jobseekerConsentTitle, isPresented: $needConsent) {
             Button("同意") { Task { await agreeAndMatch() } }
             Button("取消", role: .cancel) {}
@@ -201,6 +203,7 @@ struct JdMatchView: View {
         notice = ""
         defer { busy = "" }
         do {
+            await api.startSeekingSession()
             let obj = try await api.matchResumeToJob(
                 resumeId: resumeId,
                 jobDescription: jdText,

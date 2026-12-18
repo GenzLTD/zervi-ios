@@ -49,7 +49,11 @@ struct JobsView: View {
             .background(PxToken.bgCanvas)
             .navigationTitle("岗位匹配")
             .toolbarColorScheme(.dark, for: .navigationBar)
-            .task { await loadJobs() }
+            .task {
+                await loadJobs()
+                if auth.isLoggedIn { await api.startSeekingSession() }
+            }
+            .onDisappear { Task { await api.stopSeekingSession() } }
             .alert("请先登录", isPresented: $needLogin) {
                 Button("好", role: .cancel) {}
             } message: {
@@ -451,6 +455,7 @@ struct JobsView: View {
         matchFailure = nil
         defer { matching = false }
         do {
+            await api.startSeekingSession()
             let result = try await api.matchJobs(resumeText: resumeText)
             matches = result.matches
             var parts: [String] = []

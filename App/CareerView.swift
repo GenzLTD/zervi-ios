@@ -124,6 +124,10 @@ struct CareerView: View {
             .onChange(of: auth.isLoggedIn) { _, _ in
                 Task { await loadResumes() }
             }
+            .onChange(of: mode) { _, newMode in
+                if newMode == 0 { Task { await api.stopSeekingSession() } }
+            }
+            .onDisappear { Task { await api.stopSeekingSession() } }
             .alert("请先登录", isPresented: $needLogin) {
                 Button("好", role: .cancel) {}
             } message: {
@@ -311,6 +315,7 @@ struct CareerView: View {
             if mode == 0 {
                 result = try await api.parseResume(text: body)
             } else {
+                await api.startSeekingSession()
                 let matched = try await api.matchJobs(resumeText: body)
                 var payload: [String: Any] = [
                     "matches": matched.matches,
